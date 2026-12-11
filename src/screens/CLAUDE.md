@@ -11,7 +11,9 @@ Legenda de situação:
 - **Casca → X**: protótipo só em demonstração; em modo real abre X.
 - **Protótipo**: sem fonte real. Em modo real mostra `ModuloSemFonte` (aviso
   no lugar da tela) ou `SeloDadosExemplo` (selo dizendo o que falta). Não
-  inventar dado para "completar".
+  inventar dado para "completar". Super admin (SS) pode ligar a demonstração
+  pelo botão do aviso/selo: o protótipo aparece com a faixa "Demonstração";
+  cliente nunca vê.
 
 ## Por módulo do menu
 

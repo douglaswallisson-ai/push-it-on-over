@@ -1,5 +1,6 @@
 import { Database, Info } from "lucide-react";
-import { usandoMock } from "@/lib/modo";
+import { definirDemonstracao, demonstracaoAtiva, usandoMock } from "@/lib/modo";
+import { lerSessao } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,6 +14,34 @@ import { cn } from "@/lib/utils";
  * O selo aparece **mesmo em modo API**: é justamente aí que a confusão
  * aconteceria, porque o resto da tela está real.
  */
+
+const ehSS = () => lerSessao()?.perfil === "super_admin";
+
+function alternarDemonstracao(ligar: boolean) {
+  definirDemonstracao(ligar);
+  // Recarrega em vez de re-renderizar: os exemplos entram por consultas já em
+  // cache (React Query) e por constantes lidas na montagem — só o reload
+  // garante a tela inteira coerente com o interruptor.
+  window.location.reload();
+}
+
+/** Botão de liga/desliga da demonstração — só aparece para a SS. */
+function BotaoDemonstracao({ ligar, className }: { ligar: boolean; className?: string }) {
+  if (!ehSS()) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => alternarDemonstracao(ligar)}
+      className={cn(
+        "rounded-lg border border-gold-line bg-white px-3 py-1.5 text-[13px] font-semibold text-gold transition-colors hover:bg-gold-tint",
+        className,
+      )}
+    >
+      {ligar ? "Ver demonstração com dados de exemplo" : "Ocultar dados de exemplo"}
+    </button>
+  );
+}
+
 /**
  * Tela de módulo que não tem nenhuma fonte real.
  *
@@ -20,6 +49,10 @@ import { cn } from "@/lib/utils";
  * interface, com número e lista escritos no código, e o selo sozinho não
  * bastava — ninguém lê selo e o número inventado continuava na frente.
  * Com dados de exemplo ligados, a demonstração aparece como antes.
+ *
+ * Para a SS existe a demonstração (`demonstracaoAtiva`): o protótipo volta a
+ * aparecer inteiro, com uma faixa declarando que nada ali é da operação.
+ * Usuário de cliente continua vendo só o aviso.
  */
 export function ModuloSemFonte({
   titulo,
@@ -32,12 +65,41 @@ export function ModuloSemFonte({
   children: React.ReactNode;
 }) {
   if (usandoMock()) return <>{children}</>;
+
+  if (demonstracaoAtiva()) {
+    return (
+      <div>
+        <FaixaDemonstracao />
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-[900px] px-6 py-16 text-center md:px-8">
       <Database className="mx-auto h-10 w-10 text-muted-foreground/60" />
       <h1 className="mt-4 font-display text-xl font-bold text-foreground">{titulo}</h1>
       <p className="mt-2 text-sm font-semibold text-gold">Módulo ainda sem dados reais no sistema novo.</p>
       <p className="mx-auto mt-3 max-w-[560px] text-[13px] leading-relaxed text-muted-foreground">{motivo}</p>
+      <BotaoDemonstracao ligar className="mt-6" />
+    </div>
+  );
+}
+
+/** Faixa no topo das telas-protótipo com a demonstração da SS ligada. */
+export function FaixaDemonstracao({ className }: { className?: string }) {
+  if (!demonstracaoAtiva()) return null;
+  return (
+    <div
+      className={cn(
+        "mx-auto mb-1 flex max-w-[1360px] flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-line bg-gold-tint/60 px-4 py-2.5",
+        className,
+      )}
+    >
+      <p className="text-[13px] font-semibold leading-relaxed text-gold">
+        Demonstração — tudo nesta tela é dado de exemplo, nada é da sua operação. Só a SS vê assim.
+      </p>
+      <BotaoDemonstracao ligar={false} />
     </div>
   );
 }
@@ -74,17 +136,20 @@ export function SeloDadosExemplo({
   return (
     <div
       className={cn(
-        "flex items-start gap-2.5 rounded-xl border border-gold-line bg-gold-tint/40 px-4 py-3",
+        "flex flex-wrap items-start justify-between gap-2.5 rounded-xl border border-gold-line bg-gold-tint/40 px-4 py-3",
         className,
       )}
     >
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
-      <p className="text-[13px] leading-relaxed text-gold">
-        <strong>Esta tela ainda usa dados de exemplo.</strong> {motivo}{" "}
-        <span className="opacity-80">
-          O restante do sistema já está lendo da API — só este módulo continua com exemplo.
-        </span>
-      </p>
+      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+        <p className="text-[13px] leading-relaxed text-gold">
+          <strong>Esta tela ainda usa dados de exemplo.</strong> {motivo}{" "}
+          <span className="opacity-80">
+            O restante do sistema já está lendo da API — só este módulo continua com exemplo.
+          </span>
+        </p>
+      </div>
+      <BotaoDemonstracao ligar={!demonstracaoAtiva()} className="shrink-0" />
     </div>
   );
 }

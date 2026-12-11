@@ -1,4 +1,4 @@
-import { gravar, ler } from "@/lib/session";
+import { gravar, ler, lerSessao } from "@/lib/session";
 import { USE_MOCK } from "@/lib/api";
 
 /**
@@ -69,6 +69,30 @@ export function refetchInterval(): number | false {
 }
 
 /**
+ * Demonstração para a SS (pedido do PM, 11/12/2026).
+ *
+ * Em modo real, as telas-protótipo escondem o exemplo ("dado real ou nenhum").
+ * Para demonstrar a plataforma a um cliente, porém, a SS precisa ver essas
+ * telas cheias. Este interruptor devolve o exemplo **só** para super admin
+ * (SS), com a tela declarando a demonstração; usuário de cliente nunca vê.
+ * A escolha vive na sessão: fechar a aba desliga.
+ */
+const CHAVE_DEMONSTRACAO = "demonstracao-ss";
+
+export function demonstracaoAtiva(): boolean {
+  if (usandoMock()) return false;
+  if (lerSessao()?.perfil !== "super_admin") return false;
+  return ler<boolean>(CHAVE_DEMONSTRACAO, false);
+}
+
+export function definirDemonstracao(ligada: boolean) {
+  gravar(CHAVE_DEMONSTRACAO, ligada);
+}
+
+/** Exemplo deve aparecer? Modo demonstração puro, ou demonstração da SS ligada. */
+export const demonstrando = () => usandoMock() || demonstracaoAtiva();
+
+/**
  * Base de exemplo a usar, conforme o modo.
  *
  * Devolve os dados de exemplo em modo de demonstração e uma lista vazia em
@@ -83,7 +107,7 @@ export function refetchInterval(): number | false {
  * Lista vazia é honesta. Lista inventada não é.
  */
 export function exemploOuVazio<T>(dados: T[]): T[] {
-  return usandoMock() ? dados : [];
+  return demonstrando() ? dados : [];
 }
 
 /**

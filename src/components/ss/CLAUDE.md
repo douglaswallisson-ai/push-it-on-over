@@ -11,7 +11,7 @@
 ## ui/
 - `data.tsx` — `Card` (título, ícone, `action`), `StatTile` (ícone, rótulo, valor, `unit`, `foot`, `color`), `Pill` (tons `green | sky | gold | coral | neutral`), `Dot`, `DataTable` (colunas `{ key, header, align, render }`, paginação `porPagina = 50`, `0` desliga, `empty`), `FilterBar`, `FilterChip`.
 - `QueryState.tsx` — `ErrorBox`, `SkeletonRows`, `SkeletonBlock`, `EmptyNote`.
-- `SeloDadosExemplo.tsx` — `ModuloSemFonte` (em modo real troca a tela por um aviso com o motivo) e `SeloDadosExemplo` (selo com o que falta).
+- `SeloDadosExemplo.tsx` — `ModuloSemFonte` (em modo real troca a tela por um aviso com o motivo) e `SeloDadosExemplo` (selo com o que falta). Para super admin os dois trazem o botão da demonstração da SS (`demonstracaoAtiva()` em `lib/modo.ts`): o protótipo aparece inteiro com a `FaixaDemonstracao`; cliente segue vendo só o aviso.
 - `HeroBanner.tsx` — faixa compacta clara (`hero-compacto`). `charts.tsx`, `gauges.tsx`, `Sparkline.tsx` — gráficos.
 
 ## mapa/

@@ -35,3 +35,7 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+
+# config local do Claude Code (caminhos da maquina) e dump do Redis local
+.claude/
+dump.rdb

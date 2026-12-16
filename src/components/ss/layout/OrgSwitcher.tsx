@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { empresasQuery } from "@/lib/queries";
-import { usandoMock } from "@/lib/modo";
+import { ORG_FICTICIA_ID, ORG_FICTICIA_NOME, temApiConfigurada } from "@/lib/modo";
 import { Building2, Check, ChevronsUpDown, Search, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { lerSessao, trocarOrganizacao } from "@/lib/session";
@@ -62,19 +62,23 @@ export function OrgSwitcher({ expanded }: { expanded: boolean }) {
    * não tem como saber que está olhando ficção.
    */
   const orgs = useMemo<Org[]>(() => {
-    if (usandoMock()) return ORGS;
-    return (orgsQ.data ?? []).map((g) => ({ id: g.id, name: g.name, plan: g.codigo ?? undefined }));
-  }, [orgsQ.data]);
+    if (!temApiConfigurada()) return ORGS;
+    const reais = (orgsQ.data ?? []).map((g) => ({ id: g.id, name: g.name, plan: g.codigo ?? undefined }));
+    // Cliente fictício no fim da lista, só para a SS: escolher ele põe a
+    // plataforma inteira na base de exemplo, sem tocar no banco (lib/modo.ts).
+    if (superAdmin) reais.push({ id: ORG_FICTICIA_ID, name: ORG_FICTICIA_NOME, plan: "Cliente de teste — dados de exemplo" });
+    return reais;
+  }, [orgsQ.data, superAdmin]);
 
 
   // Quando a lista real chega, a organização ativa precisa passar a apontar
   // para ela — senão o rótulo mostra um cliente de exemplo enquanto os dados
   // já são de outro.
   useEffect(() => {
-    if (usandoMock() || !orgsQ.data?.length) return;
-    const daSessao = orgsQ.data.find((o) => o.id === sessao?.organizacaoAtivaId);
-    setAtiva(daSessao ?? orgsQ.data[0]);
-  }, [orgsQ.data, sessao?.organizacaoAtivaId]);
+    if (!temApiConfigurada() || !orgs.length) return;
+    const daSessao = orgs.find((o) => o.id === sessao?.organizacaoAtivaId);
+    setAtiva(daSessao ?? orgs[0]);
+  }, [orgs, sessao?.organizacaoAtivaId]);
 
   useEffect(() => {
     const s = lerSessao();
@@ -155,9 +159,15 @@ export function OrgSwitcher({ expanded }: { expanded: boolean }) {
     setBusca("");
     // Sem isso o React Query serve o cache da organização anterior.
     qc.clear();
-    toast.success(`Contexto alterado para ${org.name}.`, {
-      description: "Os dados exibidos passam a ser desta organização.",
-    });
+    if (org.id === ORG_FICTICIA_ID) {
+      toast.success("Cliente de teste ativado.", {
+        description: "Tudo o que aparecer agora é dado de exemplo — nada vem do banco.",
+      });
+    } else {
+      toast.success(`Contexto alterado para ${org.name}.`, {
+        description: "Os dados exibidos passam a ser desta organização.",
+      });
+    }
   };
 
   return (

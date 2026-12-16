@@ -2,7 +2,7 @@
 
 ## Base
 - `api.ts` — `api.get/post/put/patch/del` (única porta para o backend; passa por `requisicaoAutenticada` de `auth-api.ts`, que põe o Bearer e renova o token). `ApiError(status, mensagem)`. Base = `VITE_API_BASE`. Os objetos antigos (`Motoristas`, `Veiculos`, `Frota`… com `M` de `mock-data.ts`) são do protótipo.
-- `modo.ts` — `usandoMock()`: com `VITE_API_BASE` é sempre real. `exemploOuVazio(dados)` devolve o exemplo só em demonstração. `demonstracaoAtiva()`/`definirDemonstracao()`: demonstração da SS em modo real (só super admin; liga pelo botão no `ModuloSemFonte`/`SeloDadosExemplo`); `demonstrando()` = exemplo deve aparecer.
+- `modo.ts` — `usandoMock()`: com `VITE_API_BASE` é sempre real, **exceto** com o cliente fictício ativo (`ORG_FICTICIA_ID`, só super admin): aí tudo vira base de exemplo, sem tocar no banco. `temApiConfigurada()` = o build tem API (independe do fictício). `exemploOuVazio(dados)` devolve o exemplo só em demonstração. `demonstracaoAtiva()`/`definirDemonstracao()`: demonstração da SS em modo real (só super admin; liga pelo botão no `ModuloSemFonte`/`SeloDadosExemplo`); `demonstrando()` = exemplo deve aparecer.
 - `session.ts` / `auth-api.ts` — sessão em `sessionStorage` (`ss:sessao`: nome, perfil, `organizacaoAtivaId`…; `ss:auth-tokens`). `Login.tsx` define o perfil (`user_mova` → `super_admin`).
 - `escopo-ativo.ts` — `grupoAtivo()` (empresa escolhida no seletor), `filtroGrupo()`, `chaveComGrupo(...)` para a chave do React Query mudar quando troca o cliente. **Toda consulta nova usa o grupo ativo.**
 - `permissoes.ts` — `pode(perfil, acao)`, `ehSuperAdmin()`.

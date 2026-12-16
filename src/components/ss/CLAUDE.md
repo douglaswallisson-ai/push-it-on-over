@@ -5,7 +5,7 @@
 - `Sidebar.tsx` — o menu. Estrutura: `NAV` (grupos com `items: SubItem[]` = `{ label, to, beta? }` e `modulo?: "urbano" | "fretamento"`) e `NAV_SECONDARY` (CO₂, Suporte). Grupos com `modulo` só aparecem se `/cliente/modulos` liga o segmento. Rodapé: clicar no nome abre o menu do usuário com "Console de gestão" (só super admin). Ordem e rótulos são decisão do PM (ver `CLAUDE.md` da raiz) — **adicionar itens sem renomear os existentes**.
 - `PageHeader.tsx` — título, subtítulo, logo do cliente (`/cliente/logo`) e botão "Buscar Ctrl K" (dispara `ss:abrir-busca`).
 - `BuscaGlobal.tsx` — busca de telas/veículos/motoristas (Ctrl K), sem botão flutuante.
-- `OrgSwitcher.tsx` — troca o cliente (grava `organizacaoAtivaId` na sessão); as consultas mudam porque a chave do cache inclui o grupo (`chaveComGrupo`).
+- `OrgSwitcher.tsx` — troca o cliente (grava `organizacaoAtivaId` na sessão); as consultas mudam porque a chave do cache inclui o grupo (`chaveComGrupo`). Para super admin a lista traz no fim a "Transportadora Modelo (fictícia)": cliente de teste que põe a plataforma na base de exemplo (`lib/modo.ts`).
 - `PonteEmbutido.tsx` — conversa com o parceiro no modo embutido.
 
 ## ui/

@@ -45,7 +45,7 @@ import {
   ApiError,
 } from "@/lib/api";
 import type { StatusComunicacao, StatusManutencao } from "@/types";
-import { refetchInterval, usandoMock } from "@/lib/modo";
+import { refetchInterval, temApiConfigurada, usandoMock } from "@/lib/modo";
 import {
   linhaDaApi,
   motoristaDaApiParaTela,
@@ -704,7 +704,9 @@ export const empresasQuery = () =>
         }))
         .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     },
-    enabled: !usandoMock(),
+    // Pelo build, não pelo modo: com o cliente fictício ativo o seletor ainda
+    // precisa da lista real para o caminho de volta a um cliente de verdade.
+    enabled: temApiConfigurada(),
     retry: naoRepetirSeProibido,
     staleTime: 10 * MINUTE,
   });

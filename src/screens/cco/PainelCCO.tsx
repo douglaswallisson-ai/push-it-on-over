@@ -88,6 +88,7 @@ import { lerSessao, registrarAuditoria } from "@/lib/session";
 import { mensagemErro } from "@/lib/suporte-api";
 import { cn } from "@/lib/utils";
 import GestaoViagensCCO from "@/screens/cco/GestaoViagensCCO";
+import { CopilotoCCO } from "@/screens/cco/CopilotoCCO";
 import { TelemetriaEquipamentos } from "@/components/ss/frota/TelemetriaEquipamentos";
 
 /**
@@ -110,11 +111,12 @@ import { TelemetriaEquipamentos } from "@/components/ss/frota/TelemetriaEquipame
 
 type Layout = 1 | 2 | 4;
 type Vista = { centro: [number, number]; zoom: number; area: string };
-type ModoCCO = "operacao" | "viagens" | "equipamentos";
+type ModoCCO = "operacao" | "viagens" | "equipamentos" | "copiloto";
 const MODOS: [ModoCCO, string][] = [
   ["operacao", "Operação"],
   ["viagens", "Gestão de Viagens"],
   ["equipamentos", "Equipamentos"],
+  ["copiloto", "Copiloto IA β"],
 ];
 
 type Estado = {
@@ -1073,6 +1075,8 @@ export default function PainelCCO() {
 
       {modo === "viagens" ? (
         <GestaoViagensCCO grupo={grupo} />
+      ) : modo === "copiloto" ? (
+        <CopilotoCCO />
       ) : modo === "equipamentos" ? (
         <div className="min-h-0 flex-1 overflow-auto bg-canvas p-4">
           <TelemetriaEquipamentos />

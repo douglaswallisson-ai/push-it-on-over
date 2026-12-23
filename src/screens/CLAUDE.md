@@ -15,6 +15,12 @@ Legenda de situação:
   pelo botão do aviso/selo: o protótipo aparece com a faixa "Demonstração";
   cliente nunca vê.
 
+**Cliente fictício** ("Transportadora Modelo", no seletor do super admin): as
+telas abrem na versão **Real**, cheias com a base de exemplo de `lib/ficticio/`
+— a interceptação fica em `lib/api.ts`, nenhuma tela precisa saber do fictício
+(exceção: `Checklist.tsx`, que usa outra API e tem o exemplo local). Tela sem
+rota lá mostra "ainda sem exemplo".
+
 ## Por módulo do menu
 
 | Menu | Rota | Arquivo | Situação | Fonte (backend) |

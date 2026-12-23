@@ -23,7 +23,8 @@ import type {
   Viagem,
 } from "@/types";
 import * as M from "@/lib/mock-data";
-import { exemploOuVazio, usandoMock } from "@/lib/modo";
+import { clienteFicticio, exemploOuVazio, usandoMock } from "@/lib/modo";
+import { respostaFicticia } from "@/lib/ficticio";
 
 const BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -49,6 +50,12 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // Cliente fictício ativo: quem responde é a base de exemplo (`lib/ficticio`),
+  // nunca o servidor — as telas reais aparecem cheias sem uma consulta sequer
+  // ao banco. A lista de empresas continua real, senão não daria para voltar.
+  if (clienteFicticio() && !path.startsWith("/api/v1/groups/")) {
+    return respostaFicticia<T>(init?.method ?? "GET", path);
+  }
   // Passa pelo cliente autenticado: ele injeta o Bearer, renova o token
   // quando expira e repete a chamada uma vez. Sem isso, toda requisição
   // voltaria 401 assim que o access token vencesse.
@@ -120,6 +127,9 @@ function modoMock(): boolean {
   // resposta possível.
   const padrao = !import.meta.env.VITE_API_BASE;
   if (typeof window === "undefined") return padrao;
+  // No cliente fictício os recursos de protótipo também respondem com a base
+  // de exemplo — mesma frota das respostas de `lib/ficticio.ts`.
+  if (clienteFicticio()) return true;
   try {
     const bruto = window.sessionStorage.getItem("ss:modo-dados");
     if (!bruto) return padrao;
@@ -193,7 +203,9 @@ export const Frota = {
    * no mapa como se estivesse em campo.
    */
   posicoes: async (): Promise<PosicaoVeiculo[]> => {
-    if (modoMock()) return M.MOCK_POSICOES;
+    // No cliente fictício as posições vêm da rota de exemplo (frota em MG),
+    // não do mock antigo — o mapa conta a mesma história das outras telas.
+    if (modoMock() && !clienteFicticio()) return M.MOCK_POSICOES;
 
     const r = await api.get<{
       items: {

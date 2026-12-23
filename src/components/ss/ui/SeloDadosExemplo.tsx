@@ -1,5 +1,5 @@
 import { Database, Info } from "lucide-react";
-import { definirDemonstracao, demonstracaoAtiva, usandoMock } from "@/lib/modo";
+import { clienteFicticio, definirDemonstracao, demonstracaoAtiva, usandoMock } from "@/lib/modo";
 import { lerSessao } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -66,7 +66,7 @@ export function ModuloSemFonte({
 }) {
   if (usandoMock()) return <>{children}</>;
 
-  if (demonstracaoAtiva()) {
+  if (demonstracaoAtiva() || clienteFicticio()) {
     return (
       <div>
         <FaixaDemonstracao />
@@ -88,6 +88,9 @@ export function ModuloSemFonte({
 
 /** Faixa no topo das telas-protótipo com a demonstração da SS ligada. */
 export function FaixaDemonstracao({ className }: { className?: string }) {
+  // No cliente fictício a plataforma INTEIRA é exemplo e o nome da organização
+  // já diz "(fictícia)" — a faixa em cada tela-protótipo viraria ruído.
+  if (clienteFicticio()) return null;
   if (!demonstracaoAtiva()) return null;
   return (
     <div
@@ -114,9 +117,9 @@ export function SeloDadosExemplo({
   compacto?: boolean;
   className?: string;
 }) {
-  // Em modo de exemplo tudo é exemplo — repetir o aviso em cada tela viraria
-  // ruído e as pessoas parariam de ler.
-  if (usandoMock()) return null;
+  // Em modo de exemplo (ou no cliente fictício) tudo é exemplo — repetir o
+  // aviso em cada tela viraria ruído e as pessoas parariam de ler.
+  if (usandoMock() || clienteFicticio()) return null;
 
   if (compacto) {
     return (

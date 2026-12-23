@@ -16,7 +16,8 @@ import { PageHeader } from "@/components/ss/layout/PageHeader";
 import { Card, DataTable, Pill, StatTile, type Column } from "@/components/ss/ui/data";
 import { EmptyNote, ErrorBox, SkeletonRows } from "@/components/ss/ui/QueryState";
 import { checklistPerguntasQuery, checklistRespostasQuery, checklistsQuery, nf } from "@/lib/queries";
-import { usandoMock } from "@/lib/modo";
+import { clienteFicticio, usandoMock } from "@/lib/modo";
+import { FROTA_F } from "@/lib/ficticio";
 import { cn } from "@/lib/utils";
 
 /**
@@ -76,6 +77,51 @@ const hora = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR") : "�
 const REPROVADO = new Set(["nao", "não", "no", "ruim", "avariado", "reprovado", "falha", "false"]);
 const ehReprovada = (r?: string) => Boolean(r && REPROVADO.has(r.trim().toLowerCase()));
 
+/* ------------------------- exemplo do cliente fictício ------------------------ */
+/* A API de checklist é separada (API Gateway) e não passa pela interceptação de
+ * `lib/api.ts`, então o exemplo mora aqui mesmo. */
+
+const EXEMPLO_CHECKLISTS: ChecklistApi[] = [
+  {
+    id: 1,
+    name: "Saída de garagem",
+    global: true,
+    mandatory: true,
+    send_mail: true,
+    list_mail: [{ email: "manutencao@transportadoramodelo.com.br" }],
+    unit_category: [{ id: 2, name: "Caminhão" }],
+  },
+  { id: 2, name: "Retorno de viagem", global: true, mandatory: false, send_mail: false, list_mail: [] },
+];
+
+const EXEMPLO_PERGUNTAS: PerguntaApi[] = [
+  { id: 11, checklist_id: 1, text: "Pneus calibrados e sem avaria visível?", mandatory: true, order: 1, options: "Sim / Não", type: [{ id: 1, name: "Sim ou não" }] },
+  { id: 12, checklist_id: 1, text: "Nível de óleo do motor dentro da marca?", mandatory: true, order: 2, options: "Sim / Não", type: [{ id: 1, name: "Sim ou não" }] },
+  { id: 13, checklist_id: 1, text: "Faróis, lanternas e setas funcionando?", mandatory: true, order: 3, options: "Sim / Não", type: [{ id: 1, name: "Sim ou não" }] },
+  { id: 14, checklist_id: 1, text: "Tacógrafo lacrado e com disco/fita?", mandatory: false, order: 4, options: "Sim / Não", type: [{ id: 1, name: "Sim ou não" }] },
+  { id: 15, checklist_id: 1, text: "Extintor dentro da validade?", mandatory: true, order: 5, options: "Sim / Não", type: [{ id: 1, name: "Sim ou não" }] },
+  { id: 21, checklist_id: 2, text: "Estado geral da carroceria no retorno", mandatory: false, order: 1, options: "Bom / Ruim", type: [{ id: 2, name: "Avaliação" }] },
+  { id: 22, checklist_id: 2, text: "Houve ocorrência na viagem?", mandatory: false, order: 2, options: "Sim / Não", type: [{ id: 1, name: "Sim ou não" }] },
+];
+
+const EXEMPLO_RESPOSTAS: RespostaApi[] = FROTA_F.slice(0, 8).flatMap((v, i) => {
+  const quando = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString();
+  const base = [11, 12, 13, 15].map((q, j) => ({
+    id: i * 10 + j + 1,
+    checklist_id: 1,
+    question_id: q,
+    driver_id: v.driverId,
+    unit_id: v.unit,
+    local_time: quando(2 + i * 3),
+    // Duas reprovações na frota: pneu do 11275 e farol do 11455 — material
+    // para o gestor ver o fluxo de reprovado.
+    response: (v.unit === 11275 && q === 11) || (v.unit === 11455 && q === 13) ? "Não" : "Sim",
+  }));
+  return i % 2 === 0
+    ? [...base, { id: i * 10 + 9, checklist_id: 2, question_id: 21, driver_id: v.driverId, unit_id: v.unit, local_time: quando(14 + i * 3), response: "Bom" }]
+    : base;
+});
+
 export default function Checklist() {
   const listaQ = useQuery(checklistsQuery());
   const perguntasQ = useQuery(checklistPerguntasQuery());
@@ -84,14 +130,17 @@ export default function Checklist() {
   const [busca, setBusca] = useState("");
   const [aberto, setAberto] = useState<number | null>(null);
 
+  // No cliente fictício a API separada não existe: o exemplo local responde.
+  const ficticio = clienteFicticio();
+
   const checklists = useMemo(() => {
-    const bruto = (listaQ.data as ChecklistApi[] | undefined) ?? [];
+    const bruto = ficticio ? EXEMPLO_CHECKLISTS : ((listaQ.data as ChecklistApi[] | undefined) ?? []);
     const t = busca.trim().toLowerCase();
     return t ? bruto.filter((c) => (c.name ?? "").toLowerCase().includes(t)) : bruto;
-  }, [listaQ.data, busca]);
+  }, [listaQ.data, busca, ficticio]);
 
-  const perguntas = (perguntasQ.data as PerguntaApi[] | undefined) ?? [];
-  const respostas = (respostasQ.data as RespostaApi[] | undefined) ?? [];
+  const perguntas = ficticio ? EXEMPLO_PERGUNTAS : ((perguntasQ.data as PerguntaApi[] | undefined) ?? []);
+  const respostas = ficticio ? EXEMPLO_RESPOSTAS : ((respostasQ.data as RespostaApi[] | undefined) ?? []);
 
   const perguntasDe = (id: number) =>
     perguntas.filter((p) => p.checklist_id === id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -146,7 +195,7 @@ export default function Checklist() {
     },
   ];
 
-  if (usandoMock() || !configurado) {
+  if (usandoMock() || (!configurado && !ficticio)) {
     return (
       <>
         <PageHeader title="Checklist" subtitle="Frota › Inspeção de veículo" />
@@ -207,7 +256,7 @@ export default function Checklist() {
           action={<Pill tone="sky">{checklists.length}</Pill>}
           bodyClassName="p-4"
         >
-          {listaQ.isPending ? (
+          {!ficticio && listaQ.isPending ? (
             <SkeletonRows rows={5} />
           ) : listaQ.error ? (
             <ErrorBox error={listaQ.error} onRetry={() => listaQ.refetch()} />
@@ -305,7 +354,7 @@ export default function Checklist() {
           }
           bodyClassName="p-4"
         >
-          {respostasQ.isPending ? (
+          {!ficticio && respostasQ.isPending ? (
             <SkeletonRows rows={6} />
           ) : respostas.length === 0 ? (
             <EmptyNote>Nenhuma resposta registrada.</EmptyNote>

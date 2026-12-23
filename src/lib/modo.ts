@@ -38,11 +38,24 @@ const CHAVE = "modo-dados";
  */
 export function modoAtual(): ModoDados {
   if (!temApiConfigurada()) return "mock";
-  const s = lerSessao();
-  // Cliente fictício ativo: a plataforma inteira mostra a base de exemplo,
-  // sem uma consulta sequer ao banco. Só o super admin (SS) chega nele.
-  if (s?.organizacaoAtivaId === ORG_FICTICIA_ID && s.perfil === "super_admin") return "mock";
+  // O cliente fictício NÃO muda o modo: as telas reais continuam renderizando
+  // e consultando normalmente — quem responde com exemplo é o cliente HTTP
+  // (`lib/api.ts` + `lib/ficticio.ts`). Jogar a plataforma em "mock" mostrava
+  // os protótipos antigos, que não se parecem com as telas reais (reclamação
+  // do PM no Gerencial, 23/12/2026).
   return "api";
+}
+
+/**
+ * Cliente fictício ativo?
+ *
+ * Com ele, `lib/api.ts` responde cada GET com a resposta de exemplo de
+ * `lib/ficticio.ts` — nada é lido ou escrito no banco, e as telas REAIS
+ * aparecem cheias, iguais às de um cliente de verdade. Só super admin (SS).
+ */
+export function clienteFicticio(): boolean {
+  const s = lerSessao();
+  return s?.organizacaoAtivaId === ORG_FICTICIA_ID && s.perfil === "super_admin";
 }
 
 /** O build tem API configurada — independe do cliente fictício estar ativo. */
@@ -51,11 +64,12 @@ export const temApiConfigurada = () => Boolean(import.meta.env.VITE_API_BASE);
 /**
  * Cliente fictício para demonstração e teste (pedido do PM, 16/12/2026).
  *
- * Aparece no seletor de empresas só para o super admin. Com ele ativo,
- * `modoAtual()` vira "mock": todas as telas mostram a base de exemplo do
- * protótipo, e nada é lido ou escrito no banco. Escolher um cliente real no
- * seletor volta tudo ao modo API. O id não é numérico de propósito: nenhuma
- * consulta ao backend o aceitaria como grupo.
+ * Aparece no seletor de empresas só para o super admin. Com ele ativo, as
+ * telas REAIS continuam renderizando, mas cada consulta é respondida pela base
+ * de exemplo de `lib/ficticio.ts` — nada é lido ou escrito no banco. Telas sem
+ * versão real (protótipos) aparecem pela regra `demonstrando()`. Escolher um
+ * cliente real no seletor volta tudo ao modo API. O id não é numérico de
+ * propósito: nenhuma consulta ao backend o aceitaria como grupo.
  */
 export const ORG_FICTICIA_ID = "ficticio";
 export const ORG_FICTICIA_NOME = "Transportadora Modelo (fictícia)";
@@ -109,8 +123,8 @@ export function definirDemonstracao(ligada: boolean) {
   gravar(CHAVE_DEMONSTRACAO, ligada);
 }
 
-/** Exemplo deve aparecer? Modo demonstração puro, ou demonstração da SS ligada. */
-export const demonstrando = () => usandoMock() || demonstracaoAtiva();
+/** Exemplo deve aparecer? Demonstração pura, demonstração da SS ou cliente fictício. */
+export const demonstrando = () => usandoMock() || demonstracaoAtiva() || clienteFicticio();
 
 /**
  * Base de exemplo a usar, conforme o modo.
@@ -137,7 +151,7 @@ export function exemploOuVazio<T>(dados: T[]): T[] {
  * e aparecia ao lado do dado real como se fosse medido.
  */
 export function ex(valor: string): string {
-  return usandoMock() ? valor : "—";
+  return demonstrando() ? valor : "—";
 }
 
 /**

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@/lib/router-compat";
 import { entrar, entrarComPerfil, pedirRedefinicaoSenha } from "@/lib/session";
 import { entrarNaApi, entrarPorTicket } from "@/lib/auth-api";
-import { usandoMock } from "@/lib/modo";
+import { temApiConfigurada } from "@/lib/modo";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, Sparkles } from "lucide-react";
 import { SSOrb } from "@/components/ss/brand/SSOrb";
 import { SSLogo } from "@/components/ss/brand/SSLogo";
@@ -55,7 +55,7 @@ export default function Login() {
    */
   useEffect(() => {
     const ticket = new URLSearchParams(window.location.search).get("ticket");
-    if (!ticket || usandoMock()) return;
+    if (!ticket || !temApiConfigurada()) return;
 
     setLoading(true);
     entrarPorTicket(ticket)
@@ -87,9 +87,9 @@ export default function Login() {
     setErro(null);
     setLoading(true);
 
-    // Com dados de exemplo continua a validação local, para demonstrar o
-    // sistema sem depender de rede. Ligado à API, autentica de verdade.
-    if (usandoMock()) {
+    // Sem API configurada (demonstração publicada) a validação é local, para
+    // entrar sem depender de rede. Ligado à API, autentica de verdade.
+    if (!temApiConfigurada()) {
       const r = entrar(email, senha);
       if (!r.ok) {
         setErro(r.erro ?? "Não foi possível entrar.");

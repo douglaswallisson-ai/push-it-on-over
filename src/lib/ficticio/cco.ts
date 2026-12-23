@@ -124,6 +124,11 @@ rota(/^\/api\/v1\/cco\/indicadores$/, () => ({
 
 rota(/^\/api\/v1\/cliente\/modulos$/, () => ({ urbano: true, fretamento: true }));
 rota(/^\/api\/v1\/cliente\/logo$/, () => ({ logo: null }));
+
+// Lista de empresas. Só é consultada aqui quando NÃO há API configurada (com
+// API, `lib/api.ts` deixa /groups/ passar direto para o servidor). Vazia: o
+// OrgSwitcher anexa a Transportadora Modelo por conta própria.
+rota(/^\/api\/v1\/groups\/$/, () => []);
 rota(/^\/api\/v1\/areas-risco$/, () => ({ data: [] }));
 
 /* -------------------------------- notificações ----------------------------- */

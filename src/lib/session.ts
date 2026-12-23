@@ -129,14 +129,23 @@ export function entrar(email: string, senha: string): { ok: boolean; erro?: stri
   const org = interno ? "SS Telemática (interno)" : "Organização do usuário";
   const orgId = interno ? "ss-matriz" : "cliente";
 
+  // Build sem API (demonstração publicada): a única base que existe é a do
+  // cliente fictício, então a sessão já nasce olhando para ela — o rótulo no
+  // menu e o seletor ficam coerentes com os dados que aparecem. Os literais
+  // repetem ORG_FICTICIA_ID/NOME de `lib/modo.ts`; importar de lá criaria
+  // ciclo (modo.ts importa desta sessão).
+  const semApi = !import.meta.env.VITE_API_BASE;
+  const orgAtivaId = semApi ? "ficticio" : orgId;
+  const orgAtiva = semApi ? "Transportadora Modelo (fictícia)" : org;
+
   gravar<Sessao>(CHAVE_SESSAO, {
     email: email.trim(),
     nome: nome || "Usuário",
     perfil,
     organizacao: org,
     organizacaoId: orgId,
-    organizacaoAtivaId: orgId,
-    organizacaoAtiva: org,
+    organizacaoAtivaId: orgAtivaId,
+    organizacaoAtiva: orgAtiva,
     garagens: [],
     garagemFocoId: null,
     entrouEm: new Date().toISOString(),

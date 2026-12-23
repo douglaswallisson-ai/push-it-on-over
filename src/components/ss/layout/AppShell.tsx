@@ -9,7 +9,6 @@ import { BuscaGlobal } from "@/components/ss/layout/BuscaGlobal";
 import { PonteEmbutido } from "@/components/ss/layout/PonteEmbutido";
 import { RegistroPaginas } from "@/components/ss/layout/RegistroPaginas";
 import { lerEmbutido } from "@/lib/embutido";
-import { usandoMock } from "@/lib/modo";
 
 /**
  * Casca do sistema: trilho de ícones fixo + conteúdo sobre o canvas
@@ -42,19 +41,10 @@ export function AppShell() {
           </button>
         )}
 
+        {/* Sem faixa de "modo demonstração": o PM mandou arrancar (23/12/2026).
+            Sem VITE_API_BASE o sistema roda inteiro no cliente fictício
+            (lib/modo.ts), com as telas reais cheias de exemplo. */}
         <div className={comMenu ? "min-w-0 lg:ml-[68px]" : "min-w-0"}>
-          {/* Sem VITE_API_BASE o sistema roda com dados de exemplo. Antes isso acontecia em silêncio e quem
-              rodava em outro computador via números de teste achando que eram reais (07/10/2026). */}
-          {usandoMock() && (
-            <div
-              role="alert"
-              className="sticky top-0 z-[200] bg-gold px-4 py-2 text-center text-[13px] font-semibold text-white"
-            >
-              MODO DEMONSTRAÇÃO — dados de exemplo, não são da frota. Para ver os dados reais,
-              configure VITE_API_BASE no arquivo .env das telas apontando para o servidor (ver
-              COMO-RODAR.md).
-            </div>
-          )}
           <Outlet />
         </div>
 

@@ -10,11 +10,13 @@ Este arquivo explica **como o trabalho foi feito** para outra IA seguir igual.
 
 ## 1. Regras que não se quebram
 
-1. **Dado real ou nenhum.** Com `VITE_API_BASE` configurado o sistema está
-   sempre em modo real (`lib/modo.ts`). Tela sem fonte real mostra o protótipo
-   só em modo demonstração (`usandoMock()`); em modo real mostra aviso
+1. **Dado real ou nenhum.** O sistema roda sempre em modo real (`lib/modo.ts`;
+   o modo "mock" acabou em 23/12/2026). Tela sem fonte real mostra aviso
    (`ModuloSemFonte`) ou lista vazia — **nunca** número de exemplo misturado
-   com dado real.
+   com dado real. Exemplo só existe pelo **cliente fictício** (`lib/ficticio/`,
+   responde a API inteira): ativado no seletor pelo super admin, ou
+   automaticamente num build sem `VITE_API_BASE` (demonstração publicada no
+   Lovable, sem faixa de aviso e com login local).
 2. **Regras de negócio moram no backend.** A tela formata e decide o que
    mostrar; cálculo de indicador, plausibilidade e validação vêm prontos da API.
    Quando um cálculo precisa existir no front, ele fica num lugar só (`lib/`).

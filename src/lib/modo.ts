@@ -18,31 +18,16 @@ export type ModoDados = "mock" | "api";
 const CHAVE = "modo-dados";
 
 /**
- * Modo em uso.
+ * Modo em uso: sempre "api" — o modo "mock" acabou (PM, 23/12/2026).
  *
- * O padrão é a API real: o sistema existe para operar dados de verdade, e
- * abrir em exemplo faz o usuário achar que está vendo a frota dele quando não
- * está. Sem endereço configurado, cai para exemplo — aí não há para onde
- * consultar, e uma tela de erro seria pior que uma demonstração.
- */
-/**
- * Modo em uso.
- *
- * Com endereço de API configurado, o sistema opera **sempre** em modo real —
- * não há alternância. A base de exemplo existia para desenvolver sem servidor,
- * e conviver com o dado real provou ser pior que não ter nenhum: número
- * inventado se mistura ao verdadeiro, e nada na tela distingue os dois.
- *
- * Sem `VITE_API_BASE` não há para onde consultar, e o exemplo volta a ser a
- * única fonte possível.
+ * As telas reais renderizam e consultam normalmente em qualquer build. Quem
+ * decide a fonte é o cliente HTTP (`lib/api.ts`): com o cliente fictício ativo
+ * ele responde com a base de exemplo de `lib/ficticio/`; fora dele, consulta o
+ * servidor. O antigo modo "mock" jogava a plataforma nos protótipos, que não
+ * se parecem com as telas reais, e exibia a faixa laranja de demonstração —
+ * as duas coisas que o PM mandou arrancar.
  */
 export function modoAtual(): ModoDados {
-  if (!temApiConfigurada()) return "mock";
-  // O cliente fictício NÃO muda o modo: as telas reais continuam renderizando
-  // e consultando normalmente — quem responde com exemplo é o cliente HTTP
-  // (`lib/api.ts` + `lib/ficticio.ts`). Jogar a plataforma em "mock" mostrava
-  // os protótipos antigos, que não se parecem com as telas reais (reclamação
-  // do PM no Gerencial, 23/12/2026).
   return "api";
 }
 
@@ -50,10 +35,15 @@ export function modoAtual(): ModoDados {
  * Cliente fictício ativo?
  *
  * Com ele, `lib/api.ts` responde cada GET com a resposta de exemplo de
- * `lib/ficticio.ts` — nada é lido ou escrito no banco, e as telas REAIS
- * aparecem cheias, iguais às de um cliente de verdade. Só super admin (SS).
+ * `lib/ficticio/` — nada é lido ou escrito no banco, e as telas REAIS
+ * aparecem cheias, iguais às de um cliente de verdade.
+ *
+ * Sem `VITE_API_BASE` (preview do Lovable, build sem .env) não há servidor, e
+ * o fictício é a única fonte possível: fica ligado para qualquer sessão. Com
+ * API, só o super admin (SS) o ativa escolhendo a fictícia no seletor.
  */
 export function clienteFicticio(): boolean {
+  if (!temApiConfigurada()) return true;
   const s = lerSessao();
   return s?.organizacaoAtivaId === ORG_FICTICIA_ID && s.perfil === "super_admin";
 }

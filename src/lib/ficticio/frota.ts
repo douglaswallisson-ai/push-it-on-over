@@ -460,7 +460,7 @@ rota(/^\/api\/v1\/cameras\/veiculos$/, () => ({
   })),
   canais: 4,
   configurado: { jimi: true, hikvision: false },
-  avisos: ["Demonstração: o vídeo ao vivo não abre no cliente fictício."],
+  avisos: [],
 }));
 
 /* --------------------------- vídeo (ocorrências) -------------------------- */

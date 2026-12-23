@@ -23,7 +23,7 @@ import type {
   Viagem,
 } from "@/types";
 import * as M from "@/lib/mock-data";
-import { clienteFicticio, exemploOuVazio, usandoMock } from "@/lib/modo";
+import { clienteFicticio, exemploOuVazio, temApiConfigurada, usandoMock } from "@/lib/modo";
 import { respostaFicticia } from "@/lib/ficticio";
 
 const BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -52,8 +52,10 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // Cliente fictício ativo: quem responde é a base de exemplo (`lib/ficticio`),
   // nunca o servidor — as telas reais aparecem cheias sem uma consulta sequer
-  // ao banco. A lista de empresas continua real, senão não daria para voltar.
-  if (clienteFicticio() && !path.startsWith("/api/v1/groups/")) {
+  // ao banco. A lista de empresas continua real quando HÁ servidor, senão não
+  // daria para voltar ao cliente de verdade; sem API (build do Lovable) nem
+  // ela tem para onde ir, e o exemplo responde tudo.
+  if (clienteFicticio() && !(temApiConfigurada() && path.startsWith("/api/v1/groups/"))) {
     return respostaFicticia<T>(init?.method ?? "GET", path);
   }
   // Passa pelo cliente autenticado: ele injeta o Bearer, renova o token

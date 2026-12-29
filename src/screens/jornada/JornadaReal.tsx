@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ss/layout/PageHeader";
 import { Card, Pill, StatTile, type PillTone } from "@/components/ss/ui/data";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { grupoAtivo } from "@/lib/escopo-ativo";
+import { ajudantesDiaQuery, ajudantesQuery, temAjudantes } from "@/lib/ajudantes-api";
 import { api } from "@/lib/api";
 import { mensagemErro } from "@/lib/suporte-api";
 import {
@@ -20,6 +21,7 @@ import {
   type LinhaDia,
 } from "@/lib/jornada-api";
 import { cn } from "@/lib/utils";
+import { DiaAjudantes, EspelhoAjudante, LinhasAjudantes, PainelAjudante, chave, pendente, type Abrir, type AjudanteAberto, type Decisoes } from "./Ajudantes";
 
 /**
  * Jornada do motorista com dados reais: Lei do Motorista (infrações do dia),
@@ -27,6 +29,10 @@ import { cn } from "@/lib/utils";
  */
 
 type Aba = "jornada" | "escala" | "ponto" | "identificacao";
+/** Tipo de empregado: "todos" é sempre o padrão. */
+type Tipo = "todos" | "motorista" | "ajudante" | "cobrador";
+type Empregado = { tipo: "motorista" | "ajudante"; id: number };
+const TIPOS: [Tipo, string][] = [["todos", "Todos"], ["motorista", "Motorista"], ["ajudante", "Ajudante"], ["cobrador", "Cobrador"]];
 const isoDia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const ontem = () => {
   const d = new Date();
@@ -64,7 +70,18 @@ export default function JornadaReal({ abaInicial = "jornada" }: { abaInicial?: A
   const [aba, setAba] = useState<Aba>(abaInicial);
   const [dia, setDia] = useState(ontem());
   const [detalhe, setDetalhe] = useState<LinhaDia | null>(null);
-  const [espelhoDe, setEspelhoDe] = useState<number | null>(null);
+  const [espelhoDe, setEspelhoDe] = useState<Empregado | null>(null);
+  const [tipo, setTipo] = useState<Tipo>("todos");
+  // Protótipo: a decisão do DP sobre o ajudante vive só na tela.
+  const [decisoes, setDecisoes] = useState<Decisoes>({});
+  const [ajudante, setAjudante] = useState<AjudanteAberto | null>(null);
+  const abrirAjudante: Abrir = (registro, regra) => setAjudante({ registro, regra });
+  const verEspelho = (e: Empregado) => {
+    setDetalhe(null);
+    setAjudante(null);
+    setEspelhoDe(e);
+    setAba("ponto");
+  };
 
   if (!g) {
     return (
@@ -98,9 +115,21 @@ export default function JornadaReal({ abaInicial = "jornada" }: { abaInicial?: A
             </button>
           ))}
         </nav>
-        {aba === "jornada" && <JornadaDoDia g={g} dia={dia} setDia={setDia} onLinha={setDetalhe} />}
+        {aba === "jornada" && (
+          <JornadaDoDia
+            g={g}
+            dia={dia}
+            setDia={setDia}
+            onLinha={setDetalhe}
+            tipo={tipo}
+            setTipo={setTipo}
+            decisoes={decisoes}
+            onAjudante={abrirAjudante}
+            onEspelhoAjudante={(id) => verEspelho({ tipo: "ajudante", id })}
+          />
+        )}
         {aba === "escala" && <EscalaAba g={g} dia={dia} setDia={setDia} onLinha={setDetalhe} />}
-        {aba === "ponto" && <EspelhoAba g={g} motorista={espelhoDe} setMotorista={setEspelhoDe} />}
+        {aba === "ponto" && <EspelhoAba g={g} empregado={espelhoDe} setEmpregado={setEspelhoDe} tipo={tipo} setTipo={setTipo} decisoes={decisoes} onAjudante={abrirAjudante} />}
         {aba === "identificacao" && <IdentificacaoAba g={g} />}
       </main>
       <DetalheJornada
@@ -108,20 +137,51 @@ export default function JornadaReal({ abaInicial = "jornada" }: { abaInicial?: A
         dia={dia}
         l={detalhe}
         onClose={() => setDetalhe(null)}
-        onEspelho={(id) => {
-          setDetalhe(null);
-          setEspelhoDe(id);
-          setAba("ponto");
-        }}
+        onEspelho={(id) => verEspelho({ tipo: "motorista", id })}
       />
+      <PainelAjudante aberto={ajudante} decisoes={decisoes} setDecisoes={setDecisoes} onClose={() => setAjudante(null)} onEspelho={(id) => verEspelho({ tipo: "ajudante", id })} />
     </>
+  );
+}
+
+function FiltroTipo({ tipo, setTipo }: { tipo: Tipo; setTipo: (t: Tipo) => void }) {
+  return (
+    <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+      Tipo de empregado
+      <select value={tipo} onChange={(e) => setTipo(e.target.value as Tipo)} className="h-9 rounded-lg border border-border bg-white px-3 text-[13px] text-foreground">
+        {TIPOS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function SemRegistro({ tipo }: { tipo: Tipo }) {
+  return (
+    <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-[13px] text-muted-foreground">
+      Ainda não há {tipo === "cobrador" ? "cobradores" : "ajudantes"} com registro nesta empresa.
+    </p>
   );
 }
 
 // ------------------------------------------------------------ Jornada do dia
 
-function JornadaDoDia({ g, dia, setDia, onLinha }: { g: string; dia: string; setDia: (d: string) => void; onLinha: (l: LinhaDia) => void }) {
+type PropsDia = {
+  g: string;
+  dia: string;
+  setDia: (d: string) => void;
+  onLinha: (l: LinhaDia) => void;
+  tipo: Tipo;
+  setTipo: (t: Tipo) => void;
+  decisoes: Decisoes;
+  onAjudante: Abrir;
+  onEspelhoAjudante: (id: number) => void;
+};
+
+function JornadaDoDia({ g, dia, setDia, onLinha, tipo, setTipo, decisoes, onAjudante, onEspelhoAjudante }: PropsDia) {
   const q = useQuery(jornadaDiaQuery(g, dia));
+  const qa = useQuery(ajudantesDiaQuery(g, dia));
+  const comAjudantes = tipo === "todos" && temAjudantes();
+  const ajudantes = comAjudantes ? (qa.data?.linhas ?? []) : [];
   const [filtro, setFiltro] = useState<Infracao["regra"] | "todas" | "conferir">("todas");
   const [busca, setBusca] = useState("");
   const r = q.data;
@@ -134,13 +194,21 @@ function JornadaDoDia({ g, dia, setDia, onLinha }: { g: string; dia: string; set
         filtro === "todas" ? true : filtro === "conferir" ? l.jornada!.a_conferir : l.jornada!.infracoes.some((i) => i.regra === filtro) && !l.jornada!.a_conferir,
       );
   }, [r, filtro, busca]);
+  const conferirAjudantes = ajudantes.filter((a) => pendente(a, decisoes[chave(a)]));
+  // As infrações são da Lei do Motorista: com esse filtro só há motoristas.
+  const linhasAjudantes = (filtro === "todas" ? ajudantes : filtro === "conferir" ? conferirAjudantes : []).filter((a) =>
+    a.nome.toLowerCase().includes(busca.trim().toLowerCase()),
+  );
+  const presentes = ajudantes.filter((a) => a.apuracao.entrada != null).length;
+  const soMotorista = tipo === "todos" || tipo === "motorista";
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3">
         <CalendarDays className="h-4 w-4 text-muted-foreground" />
         <input type="date" value={dia} max={isoDia(new Date())} onChange={(e) => setDia(e.target.value)} aria-label="Dia" className="h-9 rounded-lg border border-border bg-white px-3 text-[13px]" />
-        {r && (
+        <FiltroTipo tipo={tipo} setTipo={setTipo} />
+        {r && soMotorista && (
           <span className="text-[13px] text-muted-foreground">
             Regras de transporte de <b>{r.operacao}</b>: jornada {r.regra.jornada_h} h + até {r.regra.extra_max_h} h extras · direção contínua até{" "}
             {minutos(r.regra.direcao_continua_min)} · 30 min de descanso a cada {minutos(r.regra.descanso_a_cada_min ?? r.regra.direcao_continua_min)} · refeição {r.regra.refeicao_min} min · interjornada {r.regra.interjornada_h} h seguidas (CLT 235-C, CTB 67-C, STF ADI 5322)
@@ -149,19 +217,28 @@ function JornadaDoDia({ g, dia, setDia, onLinha }: { g: string; dia: string; set
         {q.isFetching && <Loader2 className="ml-auto h-4 w-4 animate-spin text-muted-foreground" />}
       </div>
 
-      {q.isLoading ? (
+      {!soMotorista ? (
+        tipo === "ajudante" && temAjudantes() ? (
+          <DiaAjudantes g={g} dia={dia} decisoes={decisoes} onAbrir={onAjudante} onEspelho={onEspelhoAjudante} />
+        ) : (
+          <SemRegistro tipo={tipo} />
+        )
+      ) : q.isLoading ? (
         <p className="flex items-center gap-2 rounded-2xl border border-border bg-card px-5 py-8 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Apurando as jornadas do dia…
         </p>
       ) : !r ? (
-        <p className="rounded-2xl border border-coral-line bg-coral-tint px-5 py-4 text-[13px]">{mensagemErro(q.error)}</p>
+        <>
+          <p className="rounded-2xl border border-coral-line bg-coral-tint px-5 py-4 text-[13px]">{mensagemErro(q.error)}</p>
+          {comAjudantes && <DiaAjudantes g={g} dia={dia} decisoes={decisoes} onAbrir={onAjudante} onEspelho={onEspelhoAjudante} />}
+        </>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            <StatTile icon={Users} label="Motoristas com jornada" value={String(r.totais.motoristas)} color="var(--brand-navy)" foot={`em ${dm(r.dia)}`} />
+            <StatTile icon={Users} label={comAjudantes ? "Empregados com jornada" : "Motoristas com jornada"} value={String(r.totais.motoristas + presentes)} color="var(--brand-navy)" foot={comAjudantes ? `${r.totais.motoristas} motoristas · ${presentes} ajudantes` : `em ${dm(r.dia)}`} />
             <StatTile icon={AlertTriangle} label="Com infração" value={String(r.totais.com_infracao)} color="var(--coral)" foot="Lei 13.103/2015" />
             <StatTile icon={Clock} label="Horas extras" value={horas(r.totais.extra_h)} color="var(--gold)" foot="acima de 8 h por jornada" />
-            <StatTile icon={Search} label="A conferir" value={String(r.totais.a_conferir)} color="var(--muted-foreground)" foot="jornada acima de 16 h" />
+            <StatTile icon={Search} label="A conferir" value={String(r.totais.a_conferir + conferirAjudantes.length)} color="var(--muted-foreground)" foot={comAjudantes ? "jornada acima de 16 h ou alerta do ajudante" : "jornada acima de 16 h"} />
             <StatTile icon={UserX} label="Trechos sem motorista" value={r.totais.trechos_sem_identificacao.toLocaleString("pt-BR")} color="var(--muted-foreground)" foot="não entram na apuração" />
           </div>
 
@@ -173,14 +250,14 @@ function JornadaDoDia({ g, dia, setDia, onLinha }: { g: string; dia: string; set
           )}
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <Chip ativo={filtro === "todas"} onClick={() => setFiltro("todas")}>Todos ({r.totais.motoristas})</Chip>
+            <Chip ativo={filtro === "todas"} onClick={() => setFiltro("todas")}>Todos ({r.totais.motoristas + ajudantes.length})</Chip>
             {(Object.keys(ROTULO_INF) as Infracao["regra"][]).map((k) => (
               <Chip key={k} ativo={filtro === k} onClick={() => setFiltro(k)} tom="coral">
                 {ROTULO_INF[k]} ({r.totais.infracoes[k] ?? 0})
               </Chip>
             ))}
-            <Chip ativo={filtro === "conferir"} onClick={() => setFiltro("conferir")}>A conferir ({r.totais.a_conferir})</Chip>
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar motorista" aria-label="Buscar motorista" className="ml-auto h-8 w-48 rounded-lg border border-border bg-white px-3 text-[13px]" />
+            <Chip ativo={filtro === "conferir"} onClick={() => setFiltro("conferir")}>A conferir ({r.totais.a_conferir + conferirAjudantes.length})</Chip>
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pelo nome" aria-label="Buscar pelo nome" className="ml-auto h-8 w-48 rounded-lg border border-border bg-white px-3 text-[13px]" />
           </div>
 
           <Card title="Jornadas" icon={Scale} bodyClassName="p-0">
@@ -188,7 +265,7 @@ function JornadaDoDia({ g, dia, setDia, onLinha }: { g: string; dia: string; set
               <table className="w-full min-w-[980px] text-[13px]">
                 <thead className="bg-secondary/60 text-[12px] uppercase tracking-wide text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-2.5 text-left font-semibold">Motorista</th>
+                    <th className="px-4 py-2.5 text-left font-semibold">Empregado</th>
                     <th className="px-3 py-2.5 text-left font-semibold">Início – fim</th>
                     <th className="px-3 py-2.5 text-right font-semibold">Jornada</th>
                     <th className="px-3 py-2.5 text-right font-semibold">Direção</th>
@@ -207,7 +284,7 @@ function JornadaDoDia({ g, dia, setDia, onLinha }: { g: string; dia: string; set
                         <td className="px-4 py-2.5">
                           <span className="block font-medium">{capital(l.nome)}</span>
                           <span className="block text-[12px] text-muted-foreground">
-                            {j.fonte === "diario" ? "diário de bordo" : "telemetria"} · {j.veiculos.slice(0, 2).join(", ")}
+                            Motorista · {j.fonte === "diario" ? "diário de bordo" : "telemetria"} · {j.veiculos.slice(0, 2).join(", ")}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 font-mono text-[13px]">
@@ -234,7 +311,8 @@ function JornadaDoDia({ g, dia, setDia, onLinha }: { g: string; dia: string; set
                       </tr>
                     );
                   })}
-                  {!linhas.length && (
+                  {qa.data && <LinhasAjudantes dados={qa.data} linhas={linhasAjudantes} decisoes={decisoes} onAbrir={onAjudante} />}
+                  {!linhas.length && !linhasAjudantes.length && (
                     <tr>
                       <td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">Nenhuma jornada com esse filtro.</td>
                     </tr>
@@ -246,6 +324,7 @@ function JornadaDoDia({ g, dia, setDia, onLinha }: { g: string; dia: string; set
           <p className="text-[12px] text-muted-foreground">
             Jornada pela telemetria: do primeiro ao último trecho de viagem com o motorista identificado; pausa = parada de {r.pausa_min} min ou mais;
             jornadas são separadas por 6 h ou mais sem rodar. É uma estimativa — o motorista trabalha antes de ligar e depois de desligar o veículo.
+            {comAjudantes && " Ajudante: horário pelo botton, e a jornada conta só o tempo em que a foto confirma quem está na cabine."}
           </p>
         </>
       )}
@@ -570,8 +649,24 @@ function EscalaAba({ g, dia, setDia, onLinha }: { g: string; dia: string; setDia
 
 // ------------------------------------------------------------ Espelho de ponto
 
-function EspelhoAba({ g, motorista, setMotorista }: { g: string; motorista: number | null; setMotorista: (id: number | null) => void }) {
+type PropsEspelho = {
+  g: string;
+  empregado: Empregado | null;
+  setEmpregado: (e: Empregado | null) => void;
+  tipo: Tipo;
+  setTipo: (t: Tipo) => void;
+  decisoes: Decisoes;
+  onAjudante: Abrir;
+};
+
+function EspelhoAba({ g, empregado, setEmpregado, tipo, setTipo, decisoes, onAjudante }: PropsEspelho) {
   const mot = useQuery(motoristasJornadaQuery(g));
+  const aju = useQuery(ajudantesQuery(g));
+  const motorista = empregado?.tipo === "motorista" ? empregado.id : null;
+  const opcoes = [
+    ...(tipo === "todos" || tipo === "motorista" ? (mot.data ?? []).map((m) => ({ ...m, tipo: "motorista" as const })) : []),
+    ...(tipo === "todos" || tipo === "ajudante" ? (aju.data ?? []).map((m) => ({ ...m, tipo: "ajudante" as const })) : []),
+  ];
   const [inicio, setInicio] = useState(() => {
     const d = new Date();
     return isoDia(new Date(d.getFullYear(), d.getMonth(), 1));
@@ -612,20 +707,42 @@ function EspelhoAba({ g, motorista, setMotorista }: { g: string; motorista: numb
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3">
-        <select value={motorista ?? ""} onChange={(ev) => setMotorista(ev.target.value ? Number(ev.target.value) : null)} aria-label="Motorista" className="h-9 min-w-[260px] rounded-lg border border-border bg-white px-3 text-[13px]">
-          <option value="">Escolha o motorista</option>
-          {(mot.data ?? []).map((m) => (
-            <option key={m.id} value={m.id}>{capital(m.nome)}{m.matricula ? ` · ${m.matricula}` : ""}</option>
+        <FiltroTipo
+          tipo={tipo}
+          setTipo={(t) => {
+            setTipo(t);
+            if (empregado && t !== "todos" && t !== empregado.tipo) setEmpregado(null);
+          }}
+        />
+        <select
+          value={empregado ? `${empregado.tipo}:${empregado.id}` : ""}
+          onChange={(ev) => {
+            const [t, id] = ev.target.value.split(":");
+            setEmpregado(id ? { tipo: t as Empregado["tipo"], id: Number(id) } : null);
+          }}
+          aria-label="Empregado"
+          className="h-9 min-w-[260px] rounded-lg border border-border bg-white px-3 text-[13px]">
+          <option value="">Escolha o empregado</option>
+          {opcoes.map((m) => (
+            <option key={`${m.tipo}:${m.id}`} value={`${m.tipo}:${m.id}`}>
+              {capital(m.nome)}{m.matricula ? ` · ${m.matricula}` : ""}{tipo === "todos" ? ` · ${m.tipo}` : ""}
+            </option>
           ))}
         </select>
         <input type="date" value={inicio} onChange={(ev) => setInicio(ev.target.value)} aria-label="De" className="h-9 rounded-lg border border-border bg-white px-3 text-[13px]" />
         <input type="date" value={fim} onChange={(ev) => setFim(ev.target.value)} aria-label="Até" className="h-9 rounded-lg border border-border bg-white px-3 text-[13px]" />
-        <button type="button" onClick={baixarCsv} disabled={!e} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-[13px] font-medium hover:bg-secondary disabled:opacity-40">
-          <Download className="h-4 w-4" /> Baixar para a folha (CSV)
-        </button>
+        {empregado?.tipo !== "ajudante" && (
+          <button type="button" onClick={baixarCsv} disabled={!e} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-[13px] font-medium hover:bg-secondary disabled:opacity-40">
+            <Download className="h-4 w-4" /> Baixar para a folha (CSV)
+          </button>
+        )}
       </div>
-      {!motorista ? (
-        <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-[13px] text-muted-foreground">Escolha um motorista para ver o espelho de ponto (até 31 dias).</p>
+      {empregado?.tipo === "ajudante" ? (
+        <EspelhoAjudante g={g} quem={empregado.id} inicio={inicio} fim={fim} decisoes={decisoes} onAbrir={onAjudante} />
+      ) : tipo === "cobrador" || (tipo === "ajudante" && !temAjudantes()) ? (
+        <SemRegistro tipo={tipo} />
+      ) : !motorista ? (
+        <p className="rounded-2xl border border-border bg-card px-5 py-8 text-center text-[13px] text-muted-foreground">Escolha um empregado para ver o espelho de ponto (até 31 dias).</p>
       ) : q.isLoading ? (
         <p className="flex items-center gap-2 rounded-2xl border border-border bg-card px-5 py-8 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Apurando dia a dia… (o primeiro mês leva alguns segundos)

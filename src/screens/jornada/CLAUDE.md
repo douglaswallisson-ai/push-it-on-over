@@ -9,3 +9,6 @@ Aberta por `JornadaTrabalho.tsx` (`abaInicial="jornada"`) e `Escala.tsx`
 - **Espelho de ponto**: um motorista num período, com justificativa por dia (motivos fixos) e exportação CSV.
 - **Identificação**: km sem motorista identificado e identificações presas (> 16 h sem descanso de 6 h), com CSV. Achado importante para levar ao cliente (FERTRAN).
 - Jornada pela telemetria é conferência, não ponto (decisão do PM).
+- **Tipo de empregado** (PM, 29/12/2026): filtro Todos · Motorista · Ajudante · Cobrador na Jornada do dia e no Espelho de ponto, sempre abrindo em Todos. Ajudante **não** tem tela própria: é o mesmo espelho. Cobrador ainda não tem fonte.
+- **Ajudante** (`Ajudantes.tsx`, protótipo): botton Bluetooth + foto da cabine + GPS. O botton diz quando, a foto diz quem: botton sem o ajudante na foto não vira hora confirmada. Contrato proposto em `lib/ajudantes-api.ts`; regras puras, para portar ao backend, em `lib/ficticio/ajudantes-regras.ts`. A decisão do DP ainda não é gravada.
+- **Exceção à regra "dado real ou nenhum"** (pedido do PM, 29/12/2026): na CECOTI, só para o super admin, aparecem "Ajudante 1", "Ajudante 2"… com o selo "exemplo" (`exemploCecoti()`). Tirar quando o backend existir.

@@ -6,6 +6,7 @@ import "./frota";
 import "./seguranca";
 import "./gerencial";
 import "./operacao";
+import "./ajudantes";
 import "./cco";
 
 export { despachar as respostaFicticia } from "./base";

@@ -22,6 +22,7 @@ import {
 } from "@/lib/jornada-api";
 import { cn } from "@/lib/utils";
 import { DiaAjudantes, EspelhoAjudante, LinhasAjudantes, PainelAjudante, chave, pendente, type Abrir, type AjudanteAberto, type Decisoes } from "./Ajudantes";
+import { ExportarProtheus } from "./ExportarProtheus";
 
 /**
  * Jornada do motorista com dados reais: Lei do Motorista (infrações do dia),
@@ -739,6 +740,17 @@ function EspelhoAba({ g, empregado: escolhido, setEmpregado, tipo, setTipo, deci
           <button type="button" onClick={baixarCsv} disabled={!e} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-[13px] font-medium hover:bg-secondary disabled:opacity-40">
             <Download className="h-4 w-4" /> Baixar para a folha (CSV)
           </button>
+        )}
+        {temAjudantes() && (
+          <ExportarProtheus
+            g={g}
+            // Na CECOTI os motoristas são reais: nunca no mesmo arquivo dos exemplos.
+            pessoas={opcoes.filter((o) => !exemploCecoti() || o.tipo === "ajudante").map((o) => ({ ...o, nome: capital(o.nome) }))}
+            inicio={inicio}
+            fim={fim}
+            decisoes={decisoes}
+            onAjudante={onAjudante}
+          />
         )}
       </div>
       {empregado?.tipo === "ajudante" ? (

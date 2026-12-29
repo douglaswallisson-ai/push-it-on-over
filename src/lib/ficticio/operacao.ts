@@ -2,7 +2,7 @@
  * Cliente fictício — operação: monitor de viagens, gestão de viagens do CCO,
  * sinótico urbano, contagem de passageiros, escala de viagem e jornada.
  */
-import { agoraMenosMin, diaAs, diasAtras, FROTA_F, GRUPO_F, rota, veiculoF } from "./base";
+import { agoraMenosMin, diaAs, diasAtras, diasEntre, FROTA_F, GRUPO_F, rota, veiculoF } from "./base";
 
 /* ------------------------ monitor (fretamento/urbano) ---------------------- */
 
@@ -489,49 +489,82 @@ rota(/^\/api\/v1\/escala-viagem\/rotas$/, () => [
 
 /* ---------------------------------- jornada -------------------------------- */
 
-function jornadaDe(dia: string, i: number, nome: string) {
-  const comInfracao = i === 2;
-  const aConferir = i === 7;
-  const inicioH = 5 + (i % 3);
-  const fimH = aConferir ? 23 : 15 + (i % 4);
+type CasoF = "normal" | "infracao" | "conferir" | "atrasou" | "falta" | "folga";
+const hhmmF = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+const h1 = (min: number) => Math.round((min / 60) * 10) / 10;
+
+function jornadaDe(dia: string, i: number, k: number, caso: CasoF) {
+  const entrada = (5 + (i % 3)) * 60;
+  const inicio = entrada + (caso === "atrasou" ? 22 : (k * 7) % 9);
+  // 9h30 a 10h40 entre entrada e saída: até 1h08 de extra, dentro das 2 h da lei.
+  const fim = inicio + (caso === "conferir" ? 18 * 60 : [570, 600, 640][k % 3]);
+  const continua = caso === "infracao" ? 372 : 240 + ((k * 13) % 60);
+  const almoco = inicio + continua;
+  const pausa = almoco + 62 + 75;
+  const jornada = fim - inicio - 92;
   return {
-    inicio: diaAs(dia, inicioH, (i * 7) % 50),
-    fim: diaAs(dia, fimH, (i * 11) % 50),
-    jornada_h: Math.round((fimH - inicioH - 1.2) * 10) / 10,
-    direcao_h: Math.round((fimH - inicioH - 3) * 10) / 10,
-    extra_h: Math.max(0, fimH - inicioH - 9),
-    noturno_h: 0,
-    maior_direcao_continua_min: comInfracao ? 372 : 240 + (i * 13) % 60,
+    inicio: diaAs(dia, 0, inicio),
+    fim: diaAs(dia, 0, fim),
+    jornada_h: h1(jornada),
+    direcao_h: h1(jornada - 70),
+    extra_h: h1(Math.max(0, jornada - 480)),
+    noturno_h: h1(Math.max(0, fim - 22 * 60)),
+    maior_direcao_continua_min: continua,
     maior_pausa_min: 62,
     pausas: [
-      { de: diaAs(dia, inicioH + 4, 0), ate: diaAs(dia, inicioH + 5, 2), min: 62 },
-      { de: diaAs(dia, inicioH + 8, 0), ate: diaAs(dia, inicioH + 8, 30), min: 30 },
+      { de: hhmmF(almoco), ate: hhmmF(almoco + 62), min: 62 },
+      { de: hhmmF(pausa), ate: hhmmF(pausa + 30), min: 30 },
     ],
     interjornada_h: 11.5,
-    veiculos: [FROTA_F[i % FROTA_F.length].prefixo],
-    infracoes: comInfracao
-      ? [{ regra: "direcao_continua" as const, titulo: "Direção contínua acima de 5h30", detalhe: "6h12 de direção sem pausa de 30 min (art. 67-C)" }]
-      : [],
-    a_conferir: aConferir,
+    veiculos: [FROTA_F[i].prefixo],
+    infracoes:
+      caso === "infracao"
+        ? [{ regra: "direcao_continua" as const, titulo: "Direção contínua acima de 5h30", detalhe: "6h12 de direção sem pausa de 30 min (art. 67-C)" }]
+        : [],
+    a_conferir: caso === "conferir",
     fonte: "telemetria" as const,
-    nome,
+    nome: FROTA_F[i].motorista,
+  };
+}
+
+/** Um motorista num dia: a jornada do dia e o espelho usam a mesma fonte. */
+function diaMotorista(dia: string, i: number) {
+  const ontem = diasAtras(1);
+  const n = diasEntre(dia, ontem, 400).length - 1;
+  const fimDeSemana = [0, 6].includes(new Date(`${dia}T12:00:00`).getDay());
+  const s = (n * 7 + i * 5) % 23;
+  // Ontem mostra um caso de cada; ele nunca é folga, para a tela não abrir vazia.
+  const caso: CasoF =
+    n <= 0
+      ? (({ 2: "infracao", 4: "atrasou", 7: "conferir", 9: "falta" }) as Record<number, CasoF>)[i] ?? "normal"
+      : fimDeSemana
+        ? "folga"
+        : (({ 4: "falta", 9: "atrasou", 13: "infracao", 18: "atrasou" }) as Record<number, CasoF>)[s] ?? "normal";
+  const h = 5 + (i % 3);
+  const planejado = `${hhmmF(h * 60)}–${hhmmF(h * 60 + 580)}`;
+  return {
+    jornada: caso === "folga" || caso === "falta" ? null : jornadaDe(dia, i, i + Math.max(0, n), caso),
+    escala:
+      caso === "folga"
+        ? null
+        : caso === "falta"
+          ? { situacao: "falta" as const, planejado }
+          : caso === "atrasou"
+            ? { situacao: "atrasou" as const, planejado, atraso_min: 22 }
+            : { situacao: "no_horario" as const, planejado },
+    justificativa:
+      caso === "folga"
+        ? { motivo: "Folga combinada", texto: null, folga: 1 }
+        : caso === "falta"
+          ? { motivo: "Atestado médico", texto: "Consulta agendada", folga: 0 }
+          : null,
   };
 }
 
 rota(/^\/api\/v1\/jornada\/dia$/, (q) => {
   const dia = q.get("dia") ?? diasAtras(1);
-  const linhas = FROTA_F.map((v, i) => ({
-    driver_id: v.driverId,
-    nome: v.motorista,
-    jornada: i === 9 ? null : jornadaDe(dia, i, v.motorista),
-    escala:
-      i === 9
-        ? ({ situacao: "falta" as const, planejado: diaAs(dia, 6, 0) })
-        : i === 4
-          ? ({ situacao: "atrasou" as const, planejado: diaAs(dia, 6, 0), atraso_min: 22 })
-          : ({ situacao: "no_horario" as const, planejado: diaAs(dia, 6, 0) }),
-    justificativa: i === 9 ? { motivo: "Atestado médico", texto: "Consulta agendada", folga: 0 } : null,
-  }));
+  const linhas = FROTA_F.map((v, i) => ({ driver_id: v.driverId, nome: v.motorista, ...diaMotorista(dia, i) }));
+  const infracoes = linhas.filter((l) => l.jornada?.infracoes.length).length;
   return {
     dia,
     operacao: "carga",
@@ -539,15 +572,15 @@ rota(/^\/api\/v1\/jornada\/dia$/, (q) => {
     pausa_min: 5,
     motivos: ["Atestado médico", "Folga combinada", "Falha do equipamento", "Treinamento", "Outro"],
     totais: {
-      motoristas: linhas.length,
-      com_infracao: 1,
-      a_conferir: 1,
+      motoristas: linhas.filter((l) => l.jornada).length,
+      com_infracao: infracoes,
+      a_conferir: linhas.filter((l) => l.jornada?.a_conferir).length,
       trechos_sem_identificacao: 3,
-      infracoes: { direcao_continua: 1 },
+      infracoes: { direcao_continua: infracoes },
       extra_h: linhas.reduce((s, l) => s + (l.jornada?.extra_h ?? 0), 0),
-      faltas: 1,
-      fora_escala: 1,
-      escalados: linhas.length,
+      faltas: linhas.filter((l) => l.escala?.situacao === "falta").length,
+      fora_escala: linhas.filter((l) => l.escala?.situacao === "atrasou").length,
+      escalados: linhas.filter((l) => l.escala).length,
     },
     linhas,
   };
@@ -555,22 +588,13 @@ rota(/^\/api\/v1\/jornada\/dia$/, (q) => {
 
 rota(/^\/api\/v1\/jornada\/espelho$/, (q) => {
   const driver = Number(q.get("driver_id") ?? FROTA_F[0].driverId);
-  const v = FROTA_F.find((f) => f.driverId === driver) ?? FROTA_F[0];
+  const i = Math.max(0, FROTA_F.findIndex((f) => f.driverId === driver));
+  const v = FROTA_F[i];
   const inicio = q.get("inicio") ?? diasAtras(14);
   const fim = q.get("fim") ?? diasAtras(1);
-  const nDias = Math.max(1, Math.min(31, Math.round((+new Date(fim) - +new Date(inicio)) / 86_400_000) + 1));
-  const dias = Array.from({ length: nDias }, (_, i) => {
-    const dia = new Date(`${inicio}T12:00:00`);
-    dia.setDate(dia.getDate() + i);
-    const diaIso = dia.toISOString().slice(0, 10);
-    const folga = [0, 6].includes(dia.getDay());
-    return {
-      dia: diaIso,
-      jornada: folga ? null : jornadaDe(diaIso, i, v.motorista),
-      escala: folga ? null : ({ situacao: "no_horario" as const, planejado: diaAs(diaIso, 6, 0) }),
-      justificativa: folga ? { motivo: "Folga combinada", texto: null, folga: 1 } : null,
-    };
-  });
+  const dias = diasEntre(inicio, fim, 31)
+    .filter((dia) => dia <= diasAtras(1))
+    .map((dia) => ({ dia, ...diaMotorista(dia, i) }));
   const uteis = dias.filter((d) => d.jornada);
   return {
     driver_id: driver,
@@ -583,9 +607,9 @@ rota(/^\/api\/v1\/jornada\/espelho$/, (q) => {
       jornada_h: Math.round(uteis.reduce((s, d) => s + (d.jornada?.jornada_h ?? 0), 0) * 10) / 10,
       direcao_h: Math.round(uteis.reduce((s, d) => s + (d.jornada?.direcao_h ?? 0), 0) * 10) / 10,
       extra_h: Math.round(uteis.reduce((s, d) => s + (d.jornada?.extra_h ?? 0), 0) * 10) / 10,
-      noturno_h: 0,
+      noturno_h: Math.round(uteis.reduce((s, d) => s + (d.jornada?.noturno_h ?? 0), 0) * 10) / 10,
       infracoes: uteis.reduce((s, d) => s + (d.jornada?.infracoes.length ?? 0), 0),
-      faltas: 0,
+      faltas: dias.filter((d) => d.escala?.situacao === "falta").length,
     },
   };
 });

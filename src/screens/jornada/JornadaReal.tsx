@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ss/layout/PageHeader";
 import { Card, Pill, StatTile, type PillTone } from "@/components/ss/ui/data";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { grupoAtivo } from "@/lib/escopo-ativo";
-import { ajudantesDiaQuery, ajudantesQuery, temAjudantes } from "@/lib/ajudantes-api";
+import { ajudantesDiaQuery, ajudantesQuery, exemploCecoti, temAjudantes } from "@/lib/ajudantes-api";
 import { api } from "@/lib/api";
 import { mensagemErro } from "@/lib/suporte-api";
 import {
@@ -659,17 +659,21 @@ type PropsEspelho = {
   onAjudante: Abrir;
 };
 
-function EspelhoAba({ g, empregado, setEmpregado, tipo, setTipo, decisoes, onAjudante }: PropsEspelho) {
+function EspelhoAba({ g, empregado: escolhido, setEmpregado, tipo, setTipo, decisoes, onAjudante }: PropsEspelho) {
   const mot = useQuery(motoristasJornadaQuery(g));
   const aju = useQuery(ajudantesQuery(g));
-  const motorista = empregado?.tipo === "motorista" ? empregado.id : null;
   const opcoes = [
     ...(tipo === "todos" || tipo === "motorista" ? (mot.data ?? []).map((m) => ({ ...m, tipo: "motorista" as const })) : []),
     ...(tipo === "todos" || tipo === "ajudante" ? (aju.data ?? []).map((m) => ({ ...m, tipo: "ajudante" as const })) : []),
   ];
+  // Com exemplos, abre já preenchido. No cliente real a apuração do mês é
+  // pesada: só roda para quem o usuário escolher.
+  const exemplo = !temAjudantes() ? undefined : exemploCecoti() ? opcoes.find((o) => o.tipo === "ajudante") : opcoes[0];
+  const empregado: Empregado | null = escolhido ?? (exemplo ? { tipo: exemplo.tipo, id: exemplo.id } : null);
+  const motorista = empregado?.tipo === "motorista" ? empregado.id : null;
   const [inicio, setInicio] = useState(() => {
-    const d = new Date();
-    return isoDia(new Date(d.getFullYear(), d.getMonth(), 1));
+    // Mês de ontem: no dia 1º, o mês corrente ainda não tem o que mostrar.
+    return `${ontem().slice(0, 7)}-01`;
   });
   const [fim, setFim] = useState(ontem());
   const q = useQuery(espelhoQuery(g, motorista, inicio, fim));
@@ -711,7 +715,7 @@ function EspelhoAba({ g, empregado, setEmpregado, tipo, setTipo, decisoes, onAju
           tipo={tipo}
           setTipo={(t) => {
             setTipo(t);
-            if (empregado && t !== "todos" && t !== empregado.tipo) setEmpregado(null);
+            if (escolhido && t !== "todos" && t !== escolhido.tipo) setEmpregado(null);
           }}
         />
         <select

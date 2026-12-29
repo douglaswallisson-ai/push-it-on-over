@@ -213,6 +213,8 @@ function JornadaDoDia({ g, dia, setDia, onLinha, tipo, setTipo, decisoes, onAjud
   );
   const presentes = ajudantes.filter((a) => a.apuracao.entrada != null).length;
   const soMotorista = tipo === "todos" || tipo === "motorista";
+  // O backend antigo não manda o campo: nele a refeição ainda conta como jornada.
+  const descontaRefeicao = (r?.linhas ?? []).some((l) => l.jornada?.refeicao !== undefined);
 
   return (
     <div className="space-y-4">
@@ -334,7 +336,7 @@ function JornadaDoDia({ g, dia, setDia, onLinha, tipo, setTipo, decisoes, onAjud
             </div>
           </Card>
           <p className="text-[12px] text-muted-foreground">
-            Jornada pela telemetria: do primeiro ao último trecho de viagem com o motorista identificado, menos a refeição (parada de 1 h ou mais, até 2 h); pausa = parada de {r.pausa_min} min ou mais;
+            Jornada pela telemetria: do primeiro ao último trecho de viagem com o motorista identificado{descontaRefeicao && ", menos a refeição (parada de 1 h ou mais, até 2 h)"}; pausa = parada de {r.pausa_min} min ou mais;
             jornadas são separadas por 6 h ou mais sem rodar. É uma estimativa — o motorista trabalha antes de ligar e depois de desligar o veículo.
             {comAjudantes && " Ajudante: horário pelo botton, e a jornada conta só o tempo em que a foto confirma quem está na cabine."}
           </p>

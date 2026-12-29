@@ -2,6 +2,7 @@
  * Cliente fictício — operação: monitor de viagens, gestão de viagens do CCO,
  * sinótico urbano, contagem de passageiros, escala de viagem e jornada.
  */
+import { feriadoNacional } from "@/lib/fechamento";
 import { agoraMenosMin, diaAs, diasAtras, diasEntre, FROTA_F, GRUPO_F, rota, veiculoF } from "./base";
 
 /* ------------------------ monitor (fretamento/urbano) ---------------------- */
@@ -491,22 +492,25 @@ rota(/^\/api\/v1\/escala-viagem\/rotas$/, () => [
 
 type CasoF = "normal" | "infracao" | "conferir" | "atrasou" | "falta" | "folga";
 const hhmmF = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
-const h1 = (min: number) => Math.round((min / 60) * 10) / 10;
+const h1 = (min: number) => Math.round((min / 60) * 100) / 100;
 
 function jornadaDe(dia: string, i: number, k: number, caso: CasoF) {
   const entrada = (5 + (i % 3)) * 60;
   const inicio = entrada + (caso === "atrasou" ? 22 : (k * 7) % 9);
-  // 9h30 a 10h40 entre entrada e saída: até 1h08 de extra, dentro das 2 h da lei.
-  const fim = inicio + (caso === "conferir" ? 18 * 60 : [570, 600, 640][k % 3]);
+  // 8 h a 9h15 de trabalho, mais a refeição: extra dentro das 2 h da lei.
+  const fim = inicio + (caso === "conferir" ? 18 * 60 : [542, 572, 617][k % 3]);
   const continua = caso === "infracao" ? 372 : 240 + ((k * 13) % 60);
   const almoco = inicio + continua;
   const pausa = almoco + 62 + 75;
-  const jornada = fim - inicio - 92;
+  // Só a refeição sai da jornada, como no backend; a pausa de 30 min conta.
+  const jornada = fim - inicio - 62;
   return {
     inicio: diaAs(dia, 0, inicio),
     fim: diaAs(dia, 0, fim),
+    amplitude_h: h1(fim - inicio),
+    refeicao: { de: diaAs(dia, 0, almoco), ate: diaAs(dia, 0, almoco + 62), min: 62 },
     jornada_h: h1(jornada),
-    direcao_h: h1(jornada - 70),
+    direcao_h: h1(jornada - 50),
     extra_h: h1(Math.max(0, jornada - 480)),
     noturno_h: h1(Math.max(0, fim - 22 * 60)),
     maior_direcao_continua_min: continua,
@@ -531,7 +535,8 @@ function jornadaDe(dia: string, i: number, k: number, caso: CasoF) {
 function diaMotorista(dia: string, i: number) {
   const ontem = diasAtras(1);
   const n = diasEntre(dia, ontem, 400).length - 1;
-  const fimDeSemana = [0, 6].includes(new Date(`${dia}T12:00:00`).getDay());
+  // Feriado também é folga, menos para dois motoristas: assim o fechamento mostra a extra de 100%.
+  const fimDeSemana = [0, 6].includes(new Date(`${dia}T12:00:00`).getDay()) || (feriadoNacional(dia) && i % 5 !== 0);
   const s = (n * 7 + i * 5) % 23;
   // Ontem mostra um caso de cada; ele nunca é folga, para a tela não abrir vazia.
   const caso: CasoF =
@@ -577,7 +582,7 @@ rota(/^\/api\/v1\/jornada\/dia$/, (q) => {
       a_conferir: linhas.filter((l) => l.jornada?.a_conferir).length,
       trechos_sem_identificacao: 3,
       infracoes: { direcao_continua: infracoes },
-      extra_h: linhas.reduce((s, l) => s + (l.jornada?.extra_h ?? 0), 0),
+      extra_h: linhas.reduce((s, l) => s + (l.jornada && !l.jornada.a_conferir ? l.jornada.extra_h : 0), 0),
       faltas: linhas.filter((l) => l.escala?.situacao === "falta").length,
       fora_escala: linhas.filter((l) => l.escala?.situacao === "atrasou").length,
       escalados: linhas.filter((l) => l.escala).length,
@@ -606,7 +611,7 @@ rota(/^\/api\/v1\/jornada\/espelho$/, (q) => {
       dias_trabalhados: uteis.length,
       jornada_h: Math.round(uteis.reduce((s, d) => s + (d.jornada?.jornada_h ?? 0), 0) * 10) / 10,
       direcao_h: Math.round(uteis.reduce((s, d) => s + (d.jornada?.direcao_h ?? 0), 0) * 10) / 10,
-      extra_h: Math.round(uteis.reduce((s, d) => s + (d.jornada?.extra_h ?? 0), 0) * 10) / 10,
+      extra_h: Math.round(uteis.reduce((s, d) => s + (d.jornada && !d.jornada.a_conferir ? d.jornada.extra_h : 0), 0) * 10) / 10,
       noturno_h: Math.round(uteis.reduce((s, d) => s + (d.jornada?.noturno_h ?? 0), 0) * 10) / 10,
       infracoes: uteis.reduce((s, d) => s + (d.jornada?.infracoes.length ?? 0), 0),
       faltas: dias.filter((d) => d.escala?.situacao === "falta").length,

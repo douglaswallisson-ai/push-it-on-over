@@ -7,6 +7,7 @@ import "./seguranca";
 import "./gerencial";
 import "./operacao";
 import "./ajudantes";
+import "./jornada-ao-vivo";
 import "./cco";
 
 export { despachar as respostaFicticia } from "./base";

@@ -14,8 +14,6 @@ import type { Espelho, Jornada } from "@/lib/jornada-api";
 export type LeiauteProtheus = { relogio: string; tamanhoMatricula: number };
 export const LEIAUTE_PADRAO: LeiauteProtheus = { relogio: "001", tamanhoMatricula: 6 };
 
-/** Refeição mínima: pausa menor não é tratada como almoço. */
-const REFEICAO_MIN = 60;
 /** Jornada até aqui não exige refeição de 1 hora. */
 const SEM_REFEICAO_ATE_MIN = 360;
 
@@ -44,12 +42,10 @@ const minutosDe = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.
 
 function batidasMotorista(j: Jornada): Batida[] | null {
   const dia = j.inicio.slice(0, 10);
-  const inicio = minutosDe(j.inicio.slice(11));
-  const fim = minutosDe(j.fim.slice(11)) + Math.round((Date.parse(j.fim.slice(0, 10)) - Date.parse(dia)) / 60_000);
-  // A pausa vem só com a hora; antes da entrada = já passou da meia-noite.
-  const naJornada = (h: string) => (minutosDe(h) < inicio ? minutosDe(h) + 1440 : minutosDe(h));
-  const maior = j.pausas.reduce<Jornada["pausas"][number] | null>((m, x) => (!m || x.min > m.min ? x : m), null);
-  if (maior && maior.min >= REFEICAO_MIN) return [inicio, naJornada(maior.de), naJornada(maior.ate), fim].map((min) => ({ dia, min }));
+  const emMinutos = (iso: string) => minutosDe(iso.slice(11)) + Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(dia)) / 60_000);
+  const inicio = emMinutos(j.inicio);
+  const fim = emMinutos(j.fim);
+  if (j.refeicao) return [inicio, emMinutos(j.refeicao.de), emMinutos(j.refeicao.ate), fim].map((min) => ({ dia, min }));
   return fim - inicio > SEM_REFEICAO_ATE_MIN ? null : [inicio, fim].map((min) => ({ dia, min }));
 }
 

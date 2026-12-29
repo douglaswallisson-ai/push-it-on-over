@@ -50,7 +50,7 @@ const semana = (s: string) => ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"]
 const marcado = (a: Apuracao, r: RegraAjudante) =>
   a.base === "fotos" ? Math.max(0, a.saida! - a.entrada! - (a.saida! - a.entrada! > r.almoco_apos_min ? r.almoco_min : 0)) : a.minutos_botton;
 /** Horas para o DP: as confirmadas por foto, ou o que o DP decidiu. */
-const horasValidas = (a: Apuracao, r: RegraAjudante, d?: Decisao) => (d ? (d.aceita ? marcado(a, r) : 0) : a.minutos_confirmados);
+export const horasValidas = (a: Apuracao, r: RegraAjudante, d?: Decisao) => (d ? (d.aceita ? marcado(a, r) : 0) : a.minutos_confirmados);
 /** Ainda precisa de alguém olhar? */
 export const pendente = (r: DiaAjudante, d?: Decisao) => r.apuracao.alertas.length > 0 && !d;
 

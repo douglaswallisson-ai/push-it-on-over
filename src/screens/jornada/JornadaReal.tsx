@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarDays, Clock, Download, FileText, Loader2, Moon, Scale, Search, UserX, Users } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarDays, Clock, Download, FileText, Loader2, Moon, Radio, Scale, Search, UserX, Users } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ss/layout/PageHeader";
 import { Card, Pill, StatTile, type PillTone } from "@/components/ss/ui/data";
@@ -22,14 +22,17 @@ import {
 } from "@/lib/jornada-api";
 import { cn } from "@/lib/utils";
 import { DiaAjudantes, EspelhoAjudante, LinhasAjudantes, PainelAjudante, chave, pendente, type Abrir, type AjudanteAberto, type Decisoes } from "./Ajudantes";
+import { AoVivo } from "./AoVivo";
 import { ExportarProtheus } from "./ExportarProtheus";
+import { Fechamento, type Assinaturas } from "./Fechamento";
+import type { EmpregadoLista } from "./use-espelhos";
 
 /**
  * Jornada do motorista com dados reais: Lei do Motorista (infrações do dia),
  * escala planejada × realizada e espelho de ponto com justificativas.
  */
 
-type Aba = "jornada" | "escala" | "ponto" | "identificacao";
+type Aba = "jornada" | "aovivo" | "escala" | "ponto" | "fechamento" | "identificacao";
 /** Tipo de empregado: "todos" é sempre o padrão. */
 type Tipo = "todos" | "motorista" | "ajudante" | "cobrador";
 type Empregado = { tipo: "motorista" | "ajudante"; id: number };
@@ -75,6 +78,7 @@ export default function JornadaReal({ abaInicial = "jornada" }: { abaInicial?: A
   const [tipo, setTipo] = useState<Tipo>("todos");
   // Protótipo: a decisão do DP sobre o ajudante vive só na tela.
   const [decisoes, setDecisoes] = useState<Decisoes>({});
+  const [assinaturas, setAssinaturas] = useState<Assinaturas>({});
   const [ajudante, setAjudante] = useState<AjudanteAberto | null>(null);
   const abrirAjudante: Abrir = (registro, regra) => setAjudante({ registro, regra });
   const verEspelho = (e: Empregado) => {
@@ -96,12 +100,15 @@ export default function JornadaReal({ abaInicial = "jornada" }: { abaInicial?: A
     <>
       <PageHeader title="Jornada e ponto" subtitle="Lei do Motorista · escala planejada × realizada · espelho de ponto" />
       <main className="space-y-5 px-4 py-6 sm:px-8">
-        <nav className="flex gap-1 rounded-2xl border border-border bg-card p-1" aria-label="Seções">
+        <nav className="flex flex-wrap gap-1 rounded-2xl border border-border bg-card p-1" aria-label="Seções">
           {(
             [
               ["jornada", "Jornada do dia", Scale],
+              // Protótipos: só onde há dados de exemplo.
+              ...(temAjudantes() ? ([["aovivo", "Ao vivo", Radio]] as const) : []),
               ["escala", "Escala", CalendarDays],
               ["ponto", "Espelho de ponto", FileText],
+              ...(temAjudantes() ? ([["fechamento", "Fechamento do mês", CalendarCheck]] as const) : []),
               ["identificacao", "Identificação", UserX],
             ] as const
           ).map(([id, rot, Ic]) => (
@@ -131,6 +138,10 @@ export default function JornadaReal({ abaInicial = "jornada" }: { abaInicial?: A
         )}
         {aba === "escala" && <EscalaAba g={g} dia={dia} setDia={setDia} onLinha={setDetalhe} />}
         {aba === "ponto" && <EspelhoAba g={g} empregado={espelhoDe} setEmpregado={setEspelhoDe} tipo={tipo} setTipo={setTipo} decisoes={decisoes} onAjudante={abrirAjudante} />}
+        {aba === "aovivo" && <AoVivo g={g} tipo={tipo} filtroTipo={<FiltroTipo tipo={tipo} setTipo={setTipo} />} />}
+        {aba === "fechamento" && (
+          <FechamentoAba g={g} tipo={tipo} setTipo={setTipo} decisoes={decisoes} onAjudante={abrirAjudante} assinaturas={assinaturas} setAssinaturas={setAssinaturas} />
+        )}
         {aba === "identificacao" && <IdentificacaoAba g={g} />}
       </main>
       <DetalheJornada
@@ -323,7 +334,7 @@ function JornadaDoDia({ g, dia, setDia, onLinha, tipo, setTipo, decisoes, onAjud
             </div>
           </Card>
           <p className="text-[12px] text-muted-foreground">
-            Jornada pela telemetria: do primeiro ao último trecho de viagem com o motorista identificado; pausa = parada de {r.pausa_min} min ou mais;
+            Jornada pela telemetria: do primeiro ao último trecho de viagem com o motorista identificado, menos a refeição (parada de 1 h ou mais, até 2 h); pausa = parada de {r.pausa_min} min ou mais;
             jornadas são separadas por 6 h ou mais sem rodar. É uma estimativa — o motorista trabalha antes de ligar e depois de desligar o veículo.
             {comAjudantes && " Ajudante: horário pelo botton, e a jornada conta só o tempo em que a foto confirma quem está na cabine."}
           </p>
@@ -410,6 +421,11 @@ function DetalheJornada({ g, dia, l, onClose, onEspelho }: { g: string; dia: str
                   {j.entrada_diario && (
                     <p className="text-[13px] text-muted-foreground">
                       Diário de bordo: entrou {hm(j.entrada_diario)}, saiu {hm(j.saida_diario)}.
+                    </p>
+                  )}
+                  {j.refeicao && (
+                    <p className="text-[13px] text-muted-foreground">
+                      Refeição fora da jornada: {hm(j.refeicao.de)} às {hm(j.refeicao.ate)} ({j.refeicao.min} min).
                     </p>
                   )}
                   <div>
@@ -660,13 +676,25 @@ type PropsEspelho = {
   onAjudante: Abrir;
 };
 
-function EspelhoAba({ g, empregado: escolhido, setEmpregado, tipo, setTipo, decisoes, onAjudante }: PropsEspelho) {
+/** Empregados do filtro. */
+function useEmpregados(g: string, tipo: Tipo): EmpregadoLista[] {
   const mot = useQuery(motoristasJornadaQuery(g));
   const aju = useQuery(ajudantesQuery(g));
-  const opcoes = [
+  return [
     ...(tipo === "todos" || tipo === "motorista" ? (mot.data ?? []).map((m) => ({ ...m, tipo: "motorista" as const })) : []),
     ...(tipo === "todos" || tipo === "ajudante" ? (aju.data ?? []).map((m) => ({ ...m, tipo: "ajudante" as const })) : []),
   ];
+}
+/** Só quem pode entrar nos protótipos: na CECOTI os motoristas são reais e nunca se misturam aos exemplos. */
+const paraExemplo = (l: EmpregadoLista[]) => l.filter((o) => !exemploCecoti() || o.tipo === "ajudante").map((o) => ({ ...o, nome: capital(o.nome) }));
+
+function FechamentoAba({ g, tipo, setTipo, ...resto }: Pick<PropsEspelho, "g" | "tipo" | "setTipo" | "decisoes" | "onAjudante"> & Pick<React.ComponentProps<typeof Fechamento>, "assinaturas" | "setAssinaturas">) {
+  const pessoas = paraExemplo(useEmpregados(g, tipo));
+  return <Fechamento g={g} pessoas={pessoas} ate={ontem()} filtroTipo={<FiltroTipo tipo={tipo} setTipo={setTipo} />} {...resto} />;
+}
+
+function EspelhoAba({ g, empregado: escolhido, setEmpregado, tipo, setTipo, decisoes, onAjudante }: PropsEspelho) {
+  const opcoes = useEmpregados(g, tipo);
   // Com exemplos, abre já preenchido. No cliente real a apuração do mês é
   // pesada: só roda para quem o usuário escolher.
   const exemplo = !temAjudantes() ? undefined : exemploCecoti() ? opcoes.find((o) => o.tipo === "ajudante") : opcoes[0];
@@ -744,8 +772,7 @@ function EspelhoAba({ g, empregado: escolhido, setEmpregado, tipo, setTipo, deci
         {temAjudantes() && (
           <ExportarProtheus
             g={g}
-            // Na CECOTI os motoristas são reais: nunca no mesmo arquivo dos exemplos.
-            pessoas={opcoes.filter((o) => !exemploCecoti() || o.tipo === "ajudante").map((o) => ({ ...o, nome: capital(o.nome) }))}
+            pessoas={paraExemplo(opcoes)}
             inicio={inicio}
             fim={fim}
             decisoes={decisoes}

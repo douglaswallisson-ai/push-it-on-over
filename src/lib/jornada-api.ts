@@ -14,7 +14,11 @@ export type Infracao = { regra: "direcao_continua" | "descanso" | "jornada" | "r
 export type Jornada = {
   inicio: string;
   fim: string;
+  /** Já sem a refeição, que não conta como trabalho. */
   jornada_h: number;
+  /** Do primeiro ao último trecho, sem descontar nada. */
+  amplitude_h?: number;
+  refeicao?: { de: string; ate: string; min: number } | null;
   direcao_h: number;
   extra_h: number;
   noturno_h: number;

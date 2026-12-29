@@ -1,26 +1,24 @@
 import { useState } from "react";
-import { useQueries } from "@tanstack/react-query";
 import { Download, FileDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { espelhoAjudanteQuery, exemploCecoti } from "@/lib/ajudantes-api";
+import { exemploCecoti } from "@/lib/ajudantes-api";
 import { baixarArquivo } from "@/lib/export";
-import { espelhoQuery } from "@/lib/jornada-api";
 import { LEIAUTE_PADRAO, campos, deAjudante, deMotorista, gerarArquivo, problemaMatricula } from "@/lib/marcacoes-protheus";
 import { mensagemErro } from "@/lib/suporte-api";
 import { chave, type Abrir, type Decisoes } from "./Ajudantes";
+import { useEspelhos, type EmpregadoLista } from "./use-espelhos";
 
 /**
  * Marcações do espelho para o Ponto Eletrônico do Protheus (PROTÓTIPO, só com
  * dados de exemplo). Não é AFD; regras em `lib/marcacoes-protheus.ts`.
  */
 
-export type EmpregadoExportar = { tipo: "motorista" | "ajudante"; id: number; nome: string; matricula: string | null };
-type Props = { g: string; pessoas: EmpregadoExportar[]; inicio: string; fim: string; decisoes: Decisoes; onAjudante: Abrir };
+type Props = { g: string; pessoas: EmpregadoLista[]; inicio: string; fim: string; decisoes: Decisoes; onAjudante: Abrir };
 
 const campo = "h-9 w-full rounded-lg border border-border bg-white px-3 text-[13px]";
 const dataBr = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
-const id = (p: EmpregadoExportar) => `${p.tipo}:${p.id}`;
+const id = (p: EmpregadoLista) => `${p.tipo}:${p.id}`;
 
 export function ExportarProtheus(p: Props) {
   const [aberto, setAberto] = useState(false);
@@ -56,20 +54,13 @@ function Conteudo({ g, pessoas, inicio, fim, decisoes, onAjudante, fechar }: Pro
   const [tamanho, setTamanho] = useState(LEIAUTE_PADRAO.tamanhoMatricula);
   const leiaute = { relogio, tamanhoMatricula: tamanho };
   const escolhidas = quem ? pessoas.filter((x) => id(x) === quem) : pessoas;
-  const motoristas = escolhidas.filter((x) => x.tipo === "motorista");
-  const ajudantes = escolhidas.filter((x) => x.tipo === "ajudante");
-  const qm = useQueries({ queries: motoristas.map((x) => espelhoQuery(g, x.id, inicio, fim)) });
-  const qa = useQueries({ queries: ajudantes.map((x) => espelhoAjudanteQuery(g, x.id, inicio, fim)) });
+  const { erro, pronto, motoristas, ajudantes } = useEspelhos(g, escolhidas, inicio, fim);
 
-  const erro = [...qm, ...qa].find((q) => q.error)?.error;
   if (erro) return <p className="rounded-lg border border-coral-line bg-coral-tint px-4 py-3 text-[13px]">{mensagemErro(erro)}</p>;
-  const pronto = [...qm, ...qa].every((q) => q.data);
-  const fichas = pronto
-    ? [
-        ...qm.map((q, i) => deMotorista(q.data!, motoristas[i].nome, motoristas[i].matricula)),
-        ...qa.map((q) => deAjudante(q.data!, (r) => decisoes[chave(r)])),
-      ]
-    : [];
+  const fichas = [
+    ...motoristas.map(({ pessoa, espelho }) => deMotorista(espelho, pessoa.nome, pessoa.matricula)),
+    ...ajudantes.map(({ espelho }) => deAjudante(espelho, (r) => decisoes[chave(r)])),
+  ];
   const arquivo = gerarArquivo(fichas, leiaute);
   const fora = fichas.flatMap((f) => f.fora.map((d) => ({ ...d, nome: f.nome })));
   const semMatricula = fichas.flatMap((f) => {
@@ -131,7 +122,7 @@ function Conteudo({ g, pessoas, inicio, fim, decisoes, onAjudante, fechar }: Pro
                       type="button"
                       className="font-medium text-brand-blue hover:underline"
                       onClick={() => {
-                        const regra = qa.find((q) => q.data?.ajudante_id === d.ajudante!.ajudante_id)!.data!.regra;
+                        const regra = ajudantes.find((x) => x.pessoa.id === d.ajudante!.ajudante_id)!.espelho.regra;
                         fechar();
                         onAjudante(d.ajudante!, regra);
                       }}

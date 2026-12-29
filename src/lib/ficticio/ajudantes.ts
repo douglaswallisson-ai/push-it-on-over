@@ -6,6 +6,7 @@
  * gente ou veículo real.
  */
 import type { DiaAjudante, DuplaDivergente, Foto, Ocupante, Ponto } from "@/lib/ajudantes-api";
+import { feriadoNacional } from "@/lib/fechamento";
 import { apurarDia, REGRA, type Sinal } from "./ajudantes-regras";
 import { diasAtras, diasEntre, FROTA_F, rota } from "./base";
 
@@ -108,6 +109,7 @@ const neutro = (q: URLSearchParams) => q.get("neutro") === "1";
 function registro(a: Ajudante, dia: string, generico: boolean): DiaAjudante | null {
   if (fimDeSemana(dia) || dia > diasAtras(1)) return null;
   const i = AJUDANTES.indexOf(a);
+  if (feriadoNacional(dia) && i !== 0) return null;
   const v = FROTA_F[i];
   const ponto = generico ? { ...a.ponto, nome: `Ponto de embarque ${i + 1}` } : a.ponto;
   return {
